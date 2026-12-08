@@ -21,7 +21,7 @@
  * and scroll positions are left to the host.
  */
 
-const MARK = { on: "on", ios: "ios", kb: "kb", tabs: "tabs" };
+const MARK = { on: "on", ios: "ios", kb: "kb", tabs: "tabs", rowMenu: "rowmenu" };
 /** Smaller viewport losses are browser chrome or rounding, not a keyboard. */
 const KEYBOARD_MIN = 120;
 
@@ -64,7 +64,6 @@ function rowMenuPresentation(api, doc) {
     const back = doc.createElement("button");
     back.type = "button";
     back.setAttribute("aria-label", zh ? "返回" : "Back");
-    back.textContent = "‹";
     back.addEventListener("click", close);
     header.container.className = "igm-row-menu-header";
     header.container.append(back, title);
@@ -72,6 +71,26 @@ function rowMenuPresentation(api, doc) {
     current = { menu, header };
   };
   return { sync, clear };
+}
+
+// Pop-up menus grow out of the control that opened them. The host positions
+// the menu; this only records which side of the trigger it landed on and
+// which third of the menu the trigger sits over, so the stylesheet can set
+// the transform origin. Runs once per opened menu (one layout read).
+function markMenuOrigin(api, doc, menu, pressed) {
+  // Not every opener declares aria-haspopup; the control just pressed is the
+  // next best guess.
+  const trigger = (menu.id && doc.querySelector(`[aria-controls="${CSS.escape(menu.id)}"]`))
+    || [...doc.querySelectorAll('[aria-haspopup][aria-expanded="true"]')].at(-1)
+    || (pressed?.isConnected && !menu.contains(pressed) ? pressed : null);
+  if (!trigger) return;
+  const t = trigger.getBoundingClientRect();
+  const m = menu.getBoundingClientRect();
+  if (!m.width) return;
+  if (m.top + m.height / 2 > t.top + t.height / 2) api.dom.mark(menu, "drop");
+  const x = (t.left + t.width / 2 - m.left) / m.width;
+  if (x < 0.34) api.dom.mark(menu, "start");
+  else if (x > 0.66) api.dom.mark(menu, "end");
 }
 
 export function activate(api) {
@@ -154,7 +173,7 @@ export function activate(api) {
     const phoneChanged = phone !== marks.has(MARK.on);
     setMark(MARK.on, phone);
     if (phoneChanged) {
-      rowMenus.sync(phone);
+      syncMenus();
       syncSettings();
     }
     syncReturnFooter(phone ? f : null);
@@ -230,6 +249,7 @@ export function activate(api) {
     node.matches?.('[data-cx-region], [data-phone-sidebar-view], [data-slot^="conversation.header"], .rt-web-slot, #ruoyu-chat-tabs, nav')
     || node.querySelector?.('[data-cx-region="app"], [data-cx-region="conversation"]'));
   const treeWatch = new MutationObserver((records) => {
+    if (pending) return;
     for (const r of records) {
       if (r.type === "attributes") { schedule(); return; }
       for (const n of r.addedNodes) if (relevant(n)) { schedule(); return; }
@@ -329,7 +349,7 @@ export function activate(api) {
     if (dlg === settings) return;
     backSlot?.dispose();
     backSlot = null;
-    if (settings) api.dom.unmark(settings, "level2");
+    if (settings) { api.dom.unmark(settings, "level2"); api.dom.unmark(settings, "popped"); }
     selectedSection = null;
     settings = dlg;
     if (!dlg) return;
@@ -341,6 +361,10 @@ export function activate(api) {
       b.textContent = zh() ? "返回设置" : "Back to Settings";
       b.setAttribute("aria-label", b.textContent);
       b.addEventListener("click", () => {
+        // The section list slides back in only on the way back, never when
+        // the sheet first rises (that sideways slide made the rise wander).
+        api.dom.mark(dlg, "popped");
+        later(() => { if (settings === dlg) api.dom.unmark(dlg, "popped"); }, 400);
         setLevel(false);
         const target = selectedSection?.isConnected ? selectedSection
           : dlg.querySelector('button[class*="_navCell"][aria-current="true"]');
@@ -364,9 +388,25 @@ export function activate(api) {
       settings.querySelector('[class*="_options"]')?.scrollTo?.(0, 0);
     }
   }, { capture: true, signal });
+  const seenMenus = new WeakSet();
+  let lastPressed = null;
+  doc.addEventListener("pointerdown", (e) => {
+    lastPressed = e.target.closest?.('button, [role="button"]') ?? null;
+  }, { capture: true, passive: true, signal });
+  function syncMenus() {
+    const phone = marks.has(MARK.on);
+    rowMenus.sync(phone);
+    setMark(MARK.rowMenu, phone && Boolean(doc.querySelector("body > [data-cx-ext-mobile-ux-row-menu]")));
+    if (!phone) return;
+    for (const menu of doc.querySelectorAll("body > [data-menu-material], body > * > [data-menu-material]")) {
+      if (seenMenus.has(menu) || menu.hasAttribute("data-cx-ext-mobile-ux-row-menu")) continue;
+      seenMenus.add(menu);
+      markMenuOrigin(api, doc, menu, lastPressed);
+    }
+  }
   const settingsWatch = new MutationObserver(() => {
     syncSettings();
-    rowMenus.sync(marks.has(MARK.on));
+    syncMenus();
   });
   settingsWatch.observe(doc.body, { childList: true });
 

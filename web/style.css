@@ -510,23 +510,6 @@
   display: none;
 }
 
-/* ---------- pull-down menus ----------
-   Per the HIG a menu opened from a button stays anchored to that button, so
-   the host's positioning (and its keyboard, focus and dismissal behaviour) is
-   kept. Only the surface and rows change: a solid rounded panel, thumb-sized
-   rows, 17px labels. */
-:root[data-cx-ext-mobile-ux-on] body > * > [role="menu"]:not(#ruoyu-chat-tabs-menu) {
-  border-radius: 22px;
-  padding: 6px;
-}
-
-:root[data-cx-ext-mobile-ux-on] body > * > [role="menu"]:not(#ruoyu-chat-tabs-menu) :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]) {
-  min-height: 44px;
-  padding-inline: 14px;
-  border-radius: 14px;
-  font-size: 16px;
-}
-
 :root[data-cx-ext-mobile-ux-on] [data-composer-variant] [role="listbox"] {
   border-radius: 24px;
 }
@@ -867,49 +850,6 @@
 :root[data-cx-ext-mobile-ux-on] [data-composer-card] [data-composer-toolbar] button:not([class*="_add"]):not([class*="_primary"]) {
   background: transparent !important;
   box-shadow: none !important;
-}
-
-/* Anchor menus to their controls and separate actions with hairlines. */
-:root[data-cx-ext-mobile-ux-on] body > * > [role="menu"]:not(#ruoyu-chat-tabs-menu) {
-  min-width: 236px;
-  padding: 0 !important;
-  overflow: hidden;
-  border-radius: 20px !important;
-  background: var(--igm-pane);
-  -webkit-backdrop-filter: var(--igm-pane-lens);
-  backdrop-filter: var(--igm-pane-lens);
-  box-shadow: 0 18px 50px rgb(10 11 13 / 0.16), 0 0 0 0.5px rgb(10 11 13 / 0.06);
-  transform-origin: 50% 100%;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  :root[data-cx-ext-mobile-ux-on] body > * > [role="menu"]:not(#ruoyu-chat-tabs-menu) {
-    animation: igm-menu-in 0.18s ease-out both;
-  }
-}
-
-@keyframes igm-menu-in {
-  from {
-    transform: scale(0.96);
-    opacity: 0;
-  }
-}
-
-:root[data-cx-ext-mobile-ux-on] body > * > [role="menu"]:not(#ruoyu-chat-tabs-menu) :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]) {
-  min-height: 46px !important;
-  margin: 0;
-  padding: 10px 16px !important;
-  border-radius: 0 !important;
-  font-size: 17px !important;
-  background: transparent;
-}
-
-:root[data-cx-ext-mobile-ux-on] body > * > [role="menu"]:not(#ruoyu-chat-tabs-menu) :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]) + :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]) {
-  box-shadow: inset 0 0.5px 0 var(--igm-sep);
-}
-
-:root[data-cx-ext-mobile-ux-on] body > * > [role="menu"]:not(#ruoyu-chat-tabs-menu) :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]):active {
-  background: color-mix(in srgb, var(--igm-ink) 9%, transparent);
 }
 
 /* Command palette (the + button): same card language. */
@@ -1342,27 +1282,23 @@
     animation: igm-push-in 0.35s var(--igm-ease) both;
   }
 
-  :root[data-cx-ext-mobile-ux-on] [data-shortcut-modal="settings"]:not([data-cx-ext-mobile-ux-level2]) [class*="_navList"] {
+  :root[data-cx-ext-mobile-ux-on] [data-shortcut-modal="settings"][data-cx-ext-mobile-ux-popped]:not([data-cx-ext-mobile-ux-level2]) [class*="_navList"] {
     animation: igm-pop-in 0.35s var(--igm-ease) both;
   }
 }
 
 @keyframes igm-push-in {
   from {
-    transform: translateX(30%);
+    transform: translateX(48px);
     opacity: 0;
   }
 }
 
 @keyframes igm-pop-in {
   from {
-    transform: translateX(-12%);
+    transform: translateX(-24px);
     opacity: 0.4;
   }
-}
-
-:root[data-cx-ext-mobile-ux-on] body > * > [role="menu"]:not(#ruoyu-chat-tabs-menu) :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]) :not(svg, svg *) {
-  font-size: inherit;
 }
 
 /* ---------- sidebar ----------
@@ -1454,8 +1390,10 @@
   --igm-sheet-height: min(58dvh, calc(var(--igm-vvh, 100dvh) - 16px));
 }
 
-/* Focusing a row must not scroll the whole frame toward its offscreen pane. */
-:root[data-cx-ext-mobile-ux-on] [data-cx-region="app"]:has([data-phone-drawer][data-open]) {
+/* Focusing a row must not scroll the whole frame toward its offscreen pane.
+   The frame never scrolls on a phone, so clip it unconditionally: a :has()
+   on the frame would be re-checked on every streamed DOM change. */
+:root[data-cx-ext-mobile-ux-on] [data-cx-region="app"] {
   overflow: clip;
 }
 
@@ -1499,7 +1437,7 @@
   height: var(--igm-vvh, 100dvh);
 }
 
-:root[data-cx-ext-mobile-ux-on] body:has(> [data-cx-ext-mobile-ux-row-menu])::after {
+:root[data-cx-ext-mobile-ux-rowmenu] body::after {
   content: "";
   position: fixed;
   inset: 0;
@@ -1548,7 +1486,18 @@
 
 @media (prefers-reduced-motion: no-preference) {
   :root[data-cx-ext-mobile-ux-on] body :is([data-phone-sidebar-view], [data-cx-ext-mobile-ux-row-menu]) {
-    animation: igm-sheet-in 0.35s var(--igm-ease) both;
+    animation: igm-sheet-in 0.4s var(--igm-ease) both;
+  }
+
+  :root[data-cx-ext-mobile-ux-rowmenu] body::after,
+  :root[data-cx-ext-mobile-ux-on] [data-phone-drawer] [class*="_phoneViews"]:has([data-phone-sidebar-view]) {
+    animation: igm-fade 0.25s linear both;
+  }
+}
+
+@keyframes igm-fade {
+  from {
+    opacity: 0;
   }
 }
 
@@ -1604,14 +1553,31 @@
 :root[data-cx-ext-mobile-ux-on] :is([data-phone-sidebar-view] [class*="_header"], .igm-row-menu-header) > button {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
+  margin: 2px;
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: radial-gradient(circle, var(--igm-cell) 56%, transparent 59%);
+  background: var(--igm-cell);
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.08), 0 1px 4px rgb(0 0 0 / 0.06);
   color: var(--igm-ink);
-  font: 300 26px/1 system-ui, sans-serif;
+  font-size: 0;
+}
+
+/* Our own back button draws the same chevron as Settings. */
+:root[data-cx-ext-mobile-ux-on] .igm-row-menu-header > button::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  margin-left: 4px;
+  border-left: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+
+:root[data-cx-ext-mobile-ux-on] :is([data-phone-sidebar-view] [class*="_header"], .igm-row-menu-header) > button:active {
+  opacity: 0.55;
 }
 
 :root[data-cx-ext-mobile-ux-on] [data-phone-sidebar-view] [class*="_header"] > button svg {
@@ -1630,11 +1596,13 @@
   border-radius: 0;
 }
 
-:root[data-cx-ext-mobile-ux-on] :is([data-phone-sidebar-view], [data-cx-ext-mobile-ux-row-menu]) [class*="_viewport"][role="presentation"] {
+:root[data-cx-ext-mobile-ux-on] :is([data-phone-sidebar-view], [data-cx-ext-mobile-ux-row-menu]) [class*="_viewport"][role="presentation"],
+:root[data-cx-ext-mobile-ux-on] [data-phone-sidebar-view] [class*="_phoneDetails"] + div:last-child {
   min-height: 0;
+  margin: 0 var(--igm-sheet-inset) max(var(--igm-sheet-inset), var(--igm-safe-b));
   overflow-y: auto;
   overscroll-behavior: contain;
-  border-radius: var(--igm-sheet-group-radius) var(--igm-sheet-group-radius) 0 0;
+  border-radius: var(--igm-sheet-group-radius);
   background: var(--igm-cell);
 }
 
@@ -1691,11 +1659,6 @@
 
 :root[data-cx-ext-mobile-ux-on] [data-phone-sidebar-view] [class*="_phoneDetails"] + div:last-child {
   display: block !important;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  border-radius: var(--igm-sheet-group-radius) var(--igm-sheet-group-radius) 0 0;
-  background: var(--igm-cell);
 }
 
 :root[data-cx-ext-mobile-ux-on] [data-phone-sidebar-view]:has([class*="_phoneDetails"]) > [class*="_footer_"] {
@@ -1714,19 +1677,6 @@
   font-size: 17px;
 }
 
-/* Extend the scroll range without adding to the sheet or row height.
-   Short menus open flush with the bottom and can still scroll upward. */
-:root[data-cx-ext-mobile-ux-on] :is([data-phone-sidebar-view], [data-cx-ext-mobile-ux-row-menu])
-  :is([class*="_viewport"], [class*="_phoneDetails"] + div) > [class*="_itemWrap"]:last-child::after {
-  content: "";
-  position: absolute;
-  top: 100%;
-  left: 0;
-  width: 1px;
-  height: max(44px, var(--igm-safe-b));
-  pointer-events: none;
-}
-
 :root[data-cx-ext-mobile-ux-on] :is([data-phone-sidebar-view], [data-cx-ext-mobile-ux-row-menu]) [role^="menuitem"]:active {
   background: var(--igm-glass-press);
 }
@@ -1737,4 +1687,243 @@
 
 :root[data-cx-ext-mobile-ux-on] [data-cx-ext-mobile-ux-row-menu] > [aria-hidden="true"] {
   display: none;
+}
+
+:root[data-cx-ext-mobile-ux-on] :is([data-phone-sidebar-view], [data-cx-ext-mobile-ux-row-menu]) [class*="_itemWrap"]:last-child [role^="menuitem"] {
+  border-bottom: 0;
+}
+
+/* ---------- pop-up menus ----------
+   Every floating menu and popover the host portals to body (pickers in the
+   composer, the Harness menu, work location and project popovers) becomes an
+   iOS 26 pull-down menu: a rounded, thick-material card that grows out of the
+   control that opened it with a slight spring, 44pt rows with the symbol on
+   the leading side, a rounded press highlight and grouped dividers. The host
+   keeps positioning, focus, keyboard and dismissal; index.mjs only marks
+   which corner the menu grows from. */
+:root[data-cx-ext-mobile-ux-on] body {
+  --igm-menu-fill: rgb(250 250 252 / 0.96);
+  --igm-menu-lens: blur(20px) saturate(190%);
+  --igm-menu-press: rgb(120 120 128 / 0.16);
+  --igm-menu-shadow: 0 16px 48px rgb(0 0 0 / 0.16), 0 2px 8px rgb(0 0 0 / 0.06), 0 0 0 0.5px rgb(0 0 0 / 0.06);
+  --igm-pop: cubic-bezier(0.2, 1.12, 0.32, 1);
+}
+
+:root[data-cx-ext-mobile-ux-on] body[data-ds-dark-theme] {
+  --igm-menu-fill: rgb(38 38 40 / 0.96);
+  --igm-menu-press: rgb(120 120 128 / 0.3);
+  --igm-menu-shadow: 0 16px 48px rgb(0 0 0 / 0.5), 0 0 0 0.5px rgb(255 255 255 / 0.08);
+}
+
+:root[data-cx-ext-mobile-ux-on] body > [data-menu-material]:not([data-cx-ext-mobile-ux-row-menu]),
+:root[data-cx-ext-mobile-ux-on] body > * > [data-menu-material]:not(#ruoyu-chat-tabs-menu) {
+  --dsw-menu-surface-fill: var(--igm-menu-fill);
+  --dsw-menu-backdrop-filter: var(--igm-menu-lens);
+  box-sizing: border-box;
+  min-width: min(250px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  padding: 6px !important;
+  border: 0;
+  border-radius: 26px !important;
+  box-shadow: var(--igm-menu-shadow) !important;
+  color: var(--igm-ink);
+  font-size: 17px;
+  transform-origin: 50% 100%;
+}
+
+/* Popovers with two-part rows (project and path) get room for both. */
+:root[data-cx-ext-mobile-ux-on] body > [data-menu-material][class*="_popover"] {
+  width: min(330px, calc(100vw - 24px));
+}
+
+:root[data-cx-ext-mobile-ux-on] [data-menu-material][data-cx-ext-mobile-ux-drop] { transform-origin: 50% 0; }
+:root[data-cx-ext-mobile-ux-on] [data-menu-material][data-cx-ext-mobile-ux-start] { transform-origin: 28px 100%; }
+:root[data-cx-ext-mobile-ux-on] [data-menu-material][data-cx-ext-mobile-ux-end] { transform-origin: calc(100% - 28px) 100%; }
+:root[data-cx-ext-mobile-ux-on] [data-menu-material][data-cx-ext-mobile-ux-drop][data-cx-ext-mobile-ux-start] { transform-origin: 28px 0; }
+:root[data-cx-ext-mobile-ux-on] [data-menu-material][data-cx-ext-mobile-ux-drop][data-cx-ext-mobile-ux-end] { transform-origin: calc(100% - 28px) 0; }
+
+:root[data-cx-ext-mobile-ux-on] :is(body > [data-menu-material]:not([data-cx-ext-mobile-ux-row-menu]), body > * > [data-menu-material]:not(#ruoyu-chat-tabs-menu))
+  :is([role^="menuitem"], [role="option"], [class*="_footerAction"]) {
+  box-sizing: border-box;
+  min-height: 44px !important;
+  margin: 0;
+  padding: 10px 14px !important;
+  gap: 12px;
+  border: 0;
+  border-radius: 16px !important;
+  background: transparent;
+  color: inherit;
+  font-size: 17px !important;
+  line-height: 22px;
+  text-align: start;
+}
+
+/* A tap leaves :hover stuck on touch screens; only the press highlights. */
+:root[data-cx-ext-mobile-ux-on] :is(body > [data-menu-material]:not([data-cx-ext-mobile-ux-row-menu]), body > * > [data-menu-material]:not(#ruoyu-chat-tabs-menu))
+  :is([role^="menuitem"], [role="option"], [class*="_footerAction"]):is(:hover, :focus):not(:focus-visible) {
+  background: transparent;
+}
+
+:root[data-cx-ext-mobile-ux-on] :is(body > [data-menu-material]:not([data-cx-ext-mobile-ux-row-menu]), body > * > [data-menu-material]:not(#ruoyu-chat-tabs-menu))
+  :is([role^="menuitem"], [role="option"], [class*="_footerAction"]):active:not(:disabled) {
+  background: var(--igm-menu-press);
+}
+
+:root[data-cx-ext-mobile-ux-on] :is(body > [data-menu-material]:not([data-cx-ext-mobile-ux-row-menu]), body > * > [data-menu-material]:not(#ruoyu-chat-tabs-menu))
+  :is([role^="menuitem"], [role="option"], [class*="_footerAction"]) :not(svg, svg *, img) {
+  font-size: inherit;
+}
+
+:root[data-cx-ext-mobile-ux-on] :is(body > [data-menu-material]:not([data-cx-ext-mobile-ux-row-menu]), body > * > [data-menu-material]:not(#ruoyu-chat-tabs-menu))
+  :is([class*="_itemIcon"], [class*="_rowIcon"]) {
+  width: 22px;
+  height: 22px;
+  color: var(--igm-ink);
+}
+
+:root[data-cx-ext-mobile-ux-on] :is(body > [data-menu-material]:not([data-cx-ext-mobile-ux-row-menu]), body > * > [data-menu-material]:not(#ruoyu-chat-tabs-menu))
+  :is([role^="menuitem"], [role="option"], [class*="_footerAction"]) svg {
+  width: 19px;
+  height: 19px;
+}
+
+/* Secondary lines: the 15pt subtitle of an iOS menu item. */
+:root[data-cx-ext-mobile-ux-on] :is(body > [data-menu-material]:not([data-cx-ext-mobile-ux-row-menu]), body > * > [data-menu-material]:not(#ruoyu-chat-tabs-menu))
+  :is([role^="menuitem"], [role="option"]) :is([class*="_description"], [class*="_rowMeta"], [class*="_rowSub"], [class*="_roleHarness"], [class*="_hint"]) {
+  color: var(--igm-ink-2);
+  font-size: 14px !important;
+  line-height: 18px;
+  white-space: normal;
+}
+
+:root[data-cx-ext-mobile-ux-on] :is(body > [data-menu-material]:not([data-cx-ext-mobile-ux-row-menu]), body > * > [data-menu-material]:not(#ruoyu-chat-tabs-menu))
+  :is([class*="_label_"], [class*="_sectionLabel"], [class*="_groupLabel"]) {
+  padding: 10px 14px 4px !important;
+  color: var(--igm-ink-2);
+  font-size: 13px !important;
+  font-weight: 500;
+  line-height: 18px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* Grouped dividers: a hairline with breathing room, inset from the rim. */
+:root[data-cx-ext-mobile-ux-on] :is(body > [data-menu-material]:not([data-cx-ext-mobile-ux-row-menu]), body > * > [data-menu-material]:not(#ruoyu-chat-tabs-menu))
+  :is([class*="_separator"], [role="separator"], [class*="_divider"], [class*="_footerDivider"]) {
+  height: 0.5px;
+  margin: 6px 14px !important;
+  border: 0;
+  background: var(--igm-sep);
+}
+
+:root[data-cx-ext-mobile-ux-on] :is(body > [data-menu-material]:not([data-cx-ext-mobile-ux-row-menu]), body > * > [data-menu-material]:not(#ruoyu-chat-tabs-menu)) [class*="_footer_"] {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* Search field in a popover: a filled capsule like UISearchBar. */
+:root[data-cx-ext-mobile-ux-on] :is(body > [data-menu-material]:not([data-cx-ext-mobile-ux-row-menu]), body > * > [data-menu-material]:not(#ruoyu-chat-tabs-menu)) [class*="_searchRow"] {
+  min-height: 40px;
+  margin: 2px 2px 4px;
+  padding: 0 12px;
+  gap: 8px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--igm-fill-2);
+}
+
+:root[data-cx-ext-mobile-ux-on] :is(body > [data-menu-material]:not([data-cx-ext-mobile-ux-row-menu]), body > * > [data-menu-material]:not(#ruoyu-chat-tabs-menu)) [class*="_searchRow"] + :is([class*="_divider"], [role="separator"]) {
+  display: none;
+}
+
+:root[data-cx-ext-mobile-ux-on] :is(body > [data-menu-material]:not([data-cx-ext-mobile-ux-row-menu]), body > * > [data-menu-material]:not(#ruoyu-chat-tabs-menu)) [class*="_viewport"] {
+  overscroll-behavior: contain;
+}
+
+/* Danger rows stay red without the desktop danger hover fill. */
+:root[data-cx-ext-mobile-ux-on] :is(body > [data-menu-material]:not([data-cx-ext-mobile-ux-row-menu]), body > * > [data-menu-material]:not(#ruoyu-chat-tabs-menu)) [class*="_danger"] {
+  color: var(--dsw-alias-state-error-primary, #ff3b30);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-cx-ext-mobile-ux-on] body > [data-menu-material]:not([data-cx-ext-mobile-ux-row-menu]),
+  :root[data-cx-ext-mobile-ux-on] body > * > [data-menu-material]:not(#ruoyu-chat-tabs-menu) {
+    animation: igm-menu-grow 0.42s var(--igm-pop) both, igm-fade 0.14s linear both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-cx-ext-mobile-ux-on] body > [data-menu-material]:not([data-cx-ext-mobile-ux-row-menu]) {
+    animation: igm-fade 0.15s linear both;
+  }
+}
+
+@keyframes igm-menu-grow {
+  from {
+    transform: scale(0.4);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root[data-cx-ext-mobile-ux-on] body,
+  :root[data-cx-ext-mobile-ux-on] body[data-ds-dark-theme] {
+    --igm-menu-fill: var(--igm-cell);
+    --igm-menu-lens: none;
+  }
+}
+
+/* ---------- Settings backdrop ----------
+   A full-screen backdrop blur under a sliding sheet costs a frame budget on
+   iPhone; a plain dim that fades in reads the same and keeps the rise smooth. */
+:root[data-cx-ext-mobile-ux-on] [role="presentation"]:has(> [data-shortcut-modal="settings"]) > [aria-hidden="true"] {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: var(--igm-scrim);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-cx-ext-mobile-ux-on] [role="presentation"]:has(> [data-shortcut-modal="settings"]) > [aria-hidden="true"] {
+    animation: igm-fade 0.3s linear both;
+  }
+}
+
+/* ---------- circles stay circles ----------
+   CodexHost gives every element a superellipse corner where the browser
+   supports corner-shape (iOS 26 Safari does). That turns a 50% or capsule
+   radius into a squircle with flattened sides, which is why round buttons
+   looked misshapen on iPhone. Every full-round shape here opts back out. */
+:root[data-cx-ext-mobile-ux-on] :is(
+  [data-shell-leading] button,
+  [data-cx-region="topbar"] [data-conversation-header-corner],
+  [data-cx-region="topbar"] [data-conversation-header-corner] button,
+  #ruoyu-chat-tabs .rt-item,
+  #ruoyu-chat-tabs .rt-close,
+  #ruoyu-chat-tabs .rt-add,
+  [data-slot="conversation.header.shortcuts"] nav > div,
+  [data-composer-card] [data-composer-toolbar] button,
+  [data-composer-card] button[class*="_primary"],
+  [data-composer-top-bar] button,
+  button[role="switch"],
+  button[role="switch"] > span,
+  [role="tablist"],
+  [role="tablist"] > [role="tab"],
+  [role="tablist"] > [aria-hidden="true"][class*="_indicator"],
+  [class*="_choices_"],
+  [class*="_choices_"] > button,
+  [data-shortcut-modal="settings"] button[aria-haspopup],
+  [data-shortcut-modal="settings"] [class*="_row"] button,
+  [data-shortcut-modal="settings"] button[class*="_close"],
+  .igm-settings-back button,
+  button[class*="_button_"],
+  select,
+  input[type="checkbox"],
+  input[type="radio"],
+  [data-phone-drawer] [class*="_newSessionRow"] > :first-child,
+  [data-phone-drawer] [class*="_newSessionRow"] button,
+  [data-phone-sidebar-view] [class*="_header"] > button,
+  .igm-row-menu-header > button,
+  button[class*="_toBottom"]
+) {
+  corner-shape: round;
 }
