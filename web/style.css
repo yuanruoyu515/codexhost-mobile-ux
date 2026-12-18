@@ -1933,3 +1933,17 @@
   margin: -7px;
   background-clip: content-box;
 }
+
+/* ---------- Reduce Motion ----------
+   Sheets, Settings pages and sidebar sheets cross-fade instead of sliding,
+   the way iOS swaps a slide for a dissolve. */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-cx-ext-mobile-ux-on] :where([role="presentation"] > [role="dialog"][aria-modal="true"][class*="_dialog"]),
+  :root[data-cx-ext-mobile-ux-on] [role="presentation"] > [data-shortcut-modal="settings"],
+  :root[data-cx-ext-mobile-ux-on] body :is([data-phone-sidebar-view], [data-cx-ext-mobile-ux-row-menu]),
+  :root[data-cx-ext-mobile-ux-on] [data-shortcut-modal="settings"][data-cx-ext-mobile-ux-level2] [class*="_options"],
+  :root[data-cx-ext-mobile-ux-on] [data-shortcut-modal="settings"][data-cx-ext-mobile-ux-popped]:not([data-cx-ext-mobile-ux-level2]) [class*="_navList"],
+  :root[data-cx-ext-mobile-ux-on] body > * > [data-menu-material]:not(#ruoyu-chat-tabs-menu) {
+    animation: igm-fade 0.2s linear both;
+  }
+}
