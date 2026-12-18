@@ -1689,8 +1689,7 @@
   box-shadow: var(--igm-menu-shadow) !important;
   color: var(--igm-ink);
   font-size: 17px;
-  /* Set from the trigger's side by index.mjs; variables, so the plain
-     markers below are not outranked by this longer selector. */
+  /* The trigger's center on the menu box, written per menu by index.mjs. */
   transform-origin: var(--igm-origin-x, 50%) var(--igm-origin-y, 100%);
 }
 
@@ -1699,9 +1698,6 @@
   width: min(330px, calc(100vw - 24px));
 }
 
-:root[data-cx-ext-mobile-ux-on] [data-menu-material][data-cx-ext-mobile-ux-drop] { --igm-origin-y: 0; }
-:root[data-cx-ext-mobile-ux-on] [data-menu-material][data-cx-ext-mobile-ux-start] { --igm-origin-x: 28px; }
-:root[data-cx-ext-mobile-ux-on] [data-menu-material][data-cx-ext-mobile-ux-end] { --igm-origin-x: calc(100% - 28px); }
 
 :root[data-cx-ext-mobile-ux-on] :is(body > [data-menu-material]:not([data-cx-ext-mobile-ux-row-menu]), body > * > [data-menu-material]:not(#ruoyu-chat-tabs-menu))
   :is([role^="menuitem"], [role="option"], [class*="_footerAction"]) {
@@ -1932,11 +1928,13 @@
 }
 
 /* Small glyph buttons in the strip keep their place; padding with an equal
-   negative margin widens what the finger can hit without moving anything. */
+   negative margin makes them taller to hit without moving anything. Height
+   only: the host budgets the tab row from these widths and the chip list's
+   scrollWidth, and any extra width makes "All tabs" flicker on and off. */
 :root[data-cx-ext-mobile-ux-on] [data-rightbar-col] [data-dockkit-strip] :is([class*="_tabClose"], [class*="_addTab"], [class*="_iconButton"]):not([data-dockkit-strip-chrome] *) {
   box-sizing: content-box;
-  padding: 7px;
-  margin: -7px;
+  padding: 7px 0;
+  margin: -7px 0;
   background-clip: content-box;
 }
 

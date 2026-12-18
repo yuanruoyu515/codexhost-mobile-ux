@@ -74,10 +74,10 @@ function rowMenuPresentation(api, doc) {
 }
 
 // Pop-up menus grow out of the control that opened them. The host positions
-// the menu; this only records which side of the trigger it landed on and
-// which third of the menu the trigger sits over, so the stylesheet can set
-// the transform origin. Runs once per opened menu (one layout read).
-function markMenuOrigin(api, doc, menu, pressed) {
+// the menu; this works out where the trigger's center falls on the menu's
+// box (clamped to its edges) and hands that point to the stylesheet as the
+// transform origin. Runs once per opened menu (one layout read).
+function markMenuOrigin(api, doc, menu, pressed, setOrigin) {
   // Not every opener declares aria-haspopup; the control just pressed is the
   // next best guess.
   const trigger = (menu.id && doc.querySelector(`[aria-controls="${CSS.escape(menu.id)}"]`))
@@ -90,10 +90,8 @@ function markMenuOrigin(api, doc, menu, pressed) {
     ? { left: menu.offsetLeft, top: menu.offsetTop, width: menu.offsetWidth, height: menu.offsetHeight }
     : menu.getBoundingClientRect();
   if (!m.width) return;
-  if (m.top + m.height / 2 > t.top + t.height / 2) api.dom.mark(menu, "drop");
-  const x = (t.left + t.width / 2 - m.left) / m.width;
-  if (x < 0.34) api.dom.mark(menu, "start");
-  else if (x > 0.66) api.dom.mark(menu, "end");
+  const clamp = (v, max) => Math.round(Math.min(max, Math.max(0, v)));
+  setOrigin(menu, clamp(t.left + t.width / 2 - m.left, m.width), clamp(t.top + t.height / 2 - m.top, m.height));
 }
 
 // Pull a sheet down to dismiss it, like a UIKit sheet: the grabber, the
@@ -250,14 +248,17 @@ function sheetDrag(doc, win, signal, isPhone) {
     });
   }
 
+  // A second finger anywhere ends the drag where it is: back to rest.
+  function onAnyStart(e) {
+    if (e.touches.length === 1 || !g) return;
+    const s = g;
+    g = null;
+    if (s.dragging) spring(s, 0, 0, false);
+  }
+  doc.addEventListener("touchstart", onAnyStart, { capture: true, passive: true, signal });
+
   function onStart(e) {
-    if (e.touches.length !== 1) {
-      // A second finger ends the drag where it is: back to rest.
-      const s = g;
-      g = null;
-      if (s?.dragging) spring(s, 0, 0, false);
-      return;
-    }
+    if (e.touches.length !== 1) return;
     g = null;
     const sheet = sheetAt(e.target);
     if (!sheet) return;
@@ -414,14 +415,21 @@ function drawerSwipe(doc, win, signal, isPhone) {
     };
   }
 
-  function onStart(e) {
-    if (e.touches.length !== 1) {
-      const s = g;
-      g = null;
-      if (s?.dragging) settle(s, false, 0);
-      return;
-    }
+  // A second finger anywhere (the scrim beside the drawer included) ends the
+  // drag at rest.
+  function onAnyStart(e) {
+    if (e.touches.length === 1 || !g) return;
+    const s = g;
     g = null;
+    if (s.dragging) settle(s, false, 0);
+  }
+  doc.addEventListener("touchstart", onAnyStart, { capture: true, passive: true, signal });
+
+  function onStart(e) {
+    if (e.touches.length !== 1) return;
+    g = null;
+    // A fresh touch is its own tap; only the swipe's own click is swallowed.
+    swallowUntil = 0;
     const drawer = e.currentTarget;
     if (!isPhone() || !drawer.hasAttribute("data-open") || closing || blocked(e.target, drawer)) return;
     const t = e.touches[0];
@@ -535,6 +543,17 @@ export function activate(api) {
   vars.dataset.mobileUx = "vars";
   slot?.container.append(vars);
   let lastVars = "";
+  // The newest menu's grow origin, in its own owned rule.
+  const origin = doc.createElement("style");
+  origin.dataset.mobileUx = "menu-origin";
+  slot?.container.append(origin);
+  let originMenu = null;
+  const setOrigin = (menu, x, y) => {
+    if (originMenu && originMenu !== menu) api.dom.unmark(originMenu, "origin");
+    originMenu = menu;
+    api.dom.mark(menu, "origin");
+    origin.textContent = `[data-menu-material][data-cx-ext-mobile-ux-origin]{--igm-origin-x:${x}px;--igm-origin-y:${y}px}`;
+  };
   const writeVars = (text) => { if (text !== lastVars) { lastVars = text; vars.textContent = text; } };
 
   // Tallest 1x visual viewport per screen orientation: the "no keyboard"
@@ -890,7 +909,7 @@ export function activate(api) {
       const measure = () => {
         if (signal.aborted || !menu.isConnected) return;
         if (win.getComputedStyle(menu).visibility === "hidden" && --tries > 0) { win.requestAnimationFrame(measure); return; }
-        markMenuOrigin(api, doc, menu, pressed);
+        markMenuOrigin(api, doc, menu, pressed, setOrigin);
       };
       measure();
     }
