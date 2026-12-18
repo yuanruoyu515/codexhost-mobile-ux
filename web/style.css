@@ -302,10 +302,6 @@
   color: rgb(235 235 245 / 0.62);
 }
 
-:root[data-cx-ext-mobile-ux-on] [data-composer-card] {
-  border-radius: 26px;
-}
-
 /* The card is a solid surface, painted on the card itself. A translucent
    layer drawn by a negative-z-index ::before (the host's approach) can fail
    to paint on iOS inside the pinned page, leaving an invisible but tappable
@@ -313,7 +309,6 @@
 :root[data-cx-ext-mobile-ux-on] [data-composer-card] {
   isolation: isolate;
   background: var(--igm-cell) !important;
-  box-shadow: var(--igm-rim), var(--igm-drop) !important;
 }
 
 :root[data-cx-ext-mobile-ux-on] [data-composer-card]::before {
@@ -415,18 +410,10 @@
 }
 
 /* ---------- sidebar list ----------
-   iOS list rhythm: 44pt rows, 16px labels, 13px secondary section labels. */
-:root[data-cx-ext-mobile-ux-on] [data-phone-drawer] [data-cx-region="sidebar"] {
-  font-size: 16px;
-}
-
+   iOS list rhythm: 44pt rows with rounded press shapes. */
 :root[data-cx-ext-mobile-ux-on] [data-phone-drawer] [data-cx-region="sidebar"] :is([role="treeitem"], [role="option"], nav a, nav button) {
   min-height: 44px;
   border-radius: 12px;
-}
-
-:root[data-cx-ext-mobile-ux-on] [data-phone-drawer] [data-cx-region="sidebar"] [role="treeitem"] {
-  font-size: 16px;
 }
 
 /* ---------- composer controls (Grok-style, monochrome) ----------
@@ -871,18 +858,7 @@
   box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.08), 0 20px 50px rgb(0 0 0 / 0.16);
 }
 
-/* Sidebar: a solid grey page, plain rows, and "new conversation" as the one
-   black capsule. */
-:root[data-cx-ext-mobile-ux-on] body [data-phone-drawer] {
-  background: #f2f2f7;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-
-:root[data-cx-ext-mobile-ux-on] body[data-ds-dark-theme] [data-phone-drawer] {
-  background: #1c1c1e;
-}
-
+/* Sidebar: "new conversation" is the one black capsule. */
 :root[data-cx-ext-mobile-ux-on] [data-phone-drawer] [class*="_newSessionRow"] > :first-child,
 :root[data-cx-ext-mobile-ux-on] [data-phone-drawer] [class*="_newSessionRow"] button:first-of-type {
   min-height: 44px;
@@ -897,39 +873,7 @@
   color: inherit;
 }
 
-/* Settings: close on the leading edge, title centred, like an iOS sheet. */
-:root[data-cx-ext-mobile-ux-on] [data-shortcut-modal="settings"] [class*="_navTitle"] {
-  justify-content: center;
-  padding: 0 56px;
-  font-size: 17px;
-  font-weight: 600;
-}
-
-:root[data-cx-ext-mobile-ux-on] [data-shortcut-modal="settings"] button[class*="_close"] {
-  right: auto;
-  left: 14px;
-  background: var(--igm-cell);
-  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.08), 0 2px 8px rgb(0 0 0 / 0.08);
-}
-
-/* ---------- side drawer ----------
-   A floating pane inset from the display edge with concentric corners. It
-   carries dense text, so it uses the thicker material. The host's drag edge
-   stays in place, transparent. */
-:root[data-cx-ext-mobile-ux-on] [data-phone-drawer] {
-  /* Flush with the left edge: the host parks the closed drawer at exactly its
-     own width off screen, so any left inset would leave a strip showing. */
-  top: 0;
-  bottom: 0;
-  left: 0;
-  padding: var(--igm-safe-t) 6px max(6px, var(--igm-safe-b)) max(6px, env(safe-area-inset-left, 0px));
-  border-radius: 0 34px 34px 0;
-  background: var(--igm-pane);
-  -webkit-backdrop-filter: var(--igm-pane-lens);
-  backdrop-filter: var(--igm-pane-lens);
-  box-shadow: var(--igm-rim), var(--igm-drop-pane);
-}
-
+/* ---------- side drawer ---------- */
 :root[data-cx-ext-mobile-ux-on] [data-phone-drawer] [data-cx-region="sidebar"] {
   width: 100%;
   box-sizing: border-box;
@@ -998,47 +942,6 @@
   background: transparent;
 }
 
-:root[data-cx-ext-mobile-ux-on] [data-shortcut-modal="settings"] [class*="_navTitle"] {
-  min-height: 44px;
-  padding-left: 20px;
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-}
-
-:root[data-cx-ext-mobile-ux-on] [data-shortcut-modal="settings"] [class*="_navList"] {
-  padding: 4px 16px 6px;
-  gap: 6px;
-}
-
-:root[data-cx-ext-mobile-ux-on] [data-shortcut-modal="settings"] [class*="_navCell"] {
-  padding: 0 16px;
-  border-radius: 999px;
-  background: var(--igm-glass-tint);
-  color: var(--igm-ink);
-  font-size: 15px;
-  font-weight: 500;
-}
-
-:root[data-cx-ext-mobile-ux-on] [data-shortcut-modal="settings"] [class*="_navCell"][class*="_active"] {
-  background: var(--igm-cell);
-  color: var(--igm-ink);
-  font-weight: 600;
-  box-shadow: var(--igm-rim), 0 2px 8px rgb(0 0 0 / 0.1), 0 0 0 0.5px rgb(0 0 0 / 0.06);
-}
-
-:root[data-cx-ext-mobile-ux-on] [data-shortcut-modal="settings"] [class*="_navCell"][class*="_active"] [class*="_navIcon"] {
-  color: inherit;
-}
-
-
-
-:root[data-cx-ext-mobile-ux-on] [data-shortcut-modal="settings"] button[class*="_close"] {
-  top: 10px;
-  right: 10px;
-  background-color: var(--igm-glass-tint);
-}
-
 :root[data-cx-ext-mobile-ux-on] [data-shortcut-modal="settings"] [class*="_options"] {
   padding: 8px 16px calc(28px + var(--igm-safe-b));
 }
@@ -1074,8 +977,7 @@
   }
 
   :root[data-cx-ext-mobile-ux-on] [data-composer-card] {
-    background: var(--dsw-specific-input-major, Canvas);
-    box-shadow: var(--igm-drop);
+    background: var(--dsw-specific-input-major, Canvas) !important;
   }
 
   :root[data-cx-ext-mobile-ux-on] [data-composer-card]::before {
@@ -1128,6 +1030,7 @@
   min-height: 68px;
   font-size: 17px;
   font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 /* Level one */
