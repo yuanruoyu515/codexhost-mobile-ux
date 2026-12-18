@@ -1947,3 +1947,13 @@
     animation: igm-fade 0.2s linear both;
   }
 }
+
+/* ---------- typing on a sideways iPhone ----------
+   With the keyboard up, a landscape iPhone has about 170pt of height, less
+   than the host's header, tab row and composer together; the composer ended
+   up under the header. While typing there, the tab rows and the composer's
+   status strip step aside. */
+:root[data-cx-ext-mobile-ux-kbwide] [data-cx-region="conversation"] :is(.rt-web-slot, [data-slot="conversation.header.shortcuts"]),
+:root[data-cx-ext-mobile-ux-kbwide] [data-composer-dock] {
+  display: none;
+}

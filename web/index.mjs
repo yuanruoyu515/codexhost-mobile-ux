@@ -21,7 +21,7 @@
  * and scroll positions are left to the host.
  */
 
-const MARK = { on: "on", ios: "ios", vv: "vv", kb: "kb", tabs: "tabs", rowMenu: "rowmenu" };
+const MARK = { on: "on", ios: "ios", vv: "vv", kb: "kb", kbWide: "kbwide", tabs: "tabs", rowMenu: "rowmenu" };
 /** Smaller viewport losses are browser chrome or rounding, not a keyboard. */
 const KEYBOARD_MIN = 120;
 
@@ -103,14 +103,17 @@ function markMenuOrigin(api, doc, menu, pressed) {
 const SPRING_BACK = { response: 0.3, damping: 0.8 };
 const SPRING_AWAY = { response: 0.28, damping: 1 };
 const project = (v) => (v * 0.998) / (1 - 0.998); // v in px/ms → px (Apple's decay)
-const GRAB_BAND = 56;
 const rubberband = (x, d, c = 0.55) => (x * d * c) / (d + c * Math.abs(x));
 
-/** Velocity (px/ms) over the last ~100ms of [time, position] samples. */
-function velocity(samples) {
+/**
+ * Velocity (px/ms) over the last ~100ms of [time, position] samples. A finger
+ * that stopped before lifting has no velocity left, however fast it came in.
+ */
+function velocity(samples, now) {
   const a = samples[0];
   const b = samples.at(-1);
-  return a && b && b[0] > a[0] ? (b[1] - a[1]) / (b[0] - a[0]) : 0;
+  if (!a || !b || b[0] <= a[0] || now - b[0] > 60) return 0;
+  return (b[1] - a[1]) / (b[0] - a[0]);
 }
 function sample(samples, time, pos) {
   samples.push([time, pos]);
@@ -241,7 +244,6 @@ function sheetDrag(doc, win, signal, isPhone) {
     const sheet = sheetAt(e.target);
     if (!sheet) return;
     const t = e.touches[0];
-    const rect = sheet.el.getBoundingClientRect();
     const caught = settling && settling.el === sheet.el ? settling : null;
     if (caught) {
       // Grabbed mid-flight: carry on from where it is on screen.
@@ -255,9 +257,8 @@ function sheetDrag(doc, win, signal, isPhone) {
       y0: t.clientY,
       base: caught ? caught.y : 0,
       y: caught ? caught.y : 0,
-      h: rect.height || win.innerHeight,
-      // The top band (grabber and title) always drags, even over a scrolled list.
-      scroller: t.clientY - rect.top < GRAB_BAND ? null : scrollerAbove(e.target, sheet.el),
+      h: sheet.el.getBoundingClientRect().height || win.innerHeight,
+      scroller: scrollerAbove(e.target, sheet.el),
       dragging: Boolean(caught),
       samples: [],
     };
@@ -287,7 +288,7 @@ function sheetDrag(doc, win, signal, isPhone) {
     g = null;
     if (!s?.dragging) return;
     if ([...e.changedTouches].every((x) => x.identifier !== s.id) && e.type !== "touchcancel") { g = s; return; }
-    const v = velocity(s.samples);
+    const v = velocity(s.samples, e.timeStamp || win.performance.now());
     const dismiss = e.type !== "touchcancel" && s.y + project(v) > s.h * 0.5 && s.y > 8;
     spring(s, dismiss ? s.h : 0, v, dismiss);
   }
@@ -388,7 +389,7 @@ function drawerSwipe(doc, win, signal, isPhone) {
     const s = g;
     g = null;
     if (!s?.dragging) return;
-    const v = velocity(s.samples);
+    const v = velocity(s.samples, e.timeStamp || win.performance.now());
     const close = e.type !== "touchcancel" && s.x + project(v) < -s.w / 2;
     settle(s, close, v);
   }
@@ -499,6 +500,12 @@ export function activate(api) {
       const drawer = f.querySelector("[data-phone-drawer]");
       armSheet(drawer);
       armDrawer(drawer);
+      // Form pages (Move to project, Rename) close the sheet from their leading
+      // button, which the stylesheet draws as an xmark; name it to match.
+      for (const back of drawer?.querySelectorAll('[data-phone-sidebar-view]:not(:has([class*="_phoneDetails"])) [class*="_header"] > button[class*="_back"]') ?? []) {
+        const label = (root.lang || win.navigator.language || "").toLowerCase().startsWith("zh") ? "关闭" : "Close";
+        if (back.getAttribute("aria-label") !== label) back.setAttribute("aria-label", label);
+      }
     }
     setMark(MARK.ios, phone && ios);
     // An iPhone turned sideways is wider than the host's phone breakpoint, so
@@ -511,6 +518,7 @@ export function activate(api) {
       setMark(MARK.tabs, false);
     }
     if (!pin) {
+      setMark(MARK.kbWide, false);
       writeVars("");
       keyboard = false;
       return;
@@ -567,12 +575,15 @@ export function activate(api) {
       // composer, so the field can sit under the keyboard. Bring it into view
       // once, inside its own scroller.
       later(() => {
-        const field = doc.activeElement?.closest?.("[data-composer-card]");
+        // Only the new-chat layout; a conversation keeps its composer docked
+        // at the bottom of the transcript, under a header it must not slide into.
+        const field = doc.activeElement?.closest?.('[data-phase="hero"] [data-composer-card]');
         if (field && keyboard) field.scrollIntoView({ block: "nearest" });
       }, 60);
     }
     keyboard = open;
     setMark(MARK.kb, open && phone);
+    setMark(MARK.kbWide, open && !phone);
     // With the keyboard closed, use the whole home-screen window even when
     // WebKit reports a shorter visual viewport after a keyboard transition.
     if (standalone && !open) {
