@@ -106,21 +106,70 @@ const project = (v) => (v * 0.998) / (1 - 0.998); // v in px/ms → px (Apple's 
 const GRAB_BAND = 56;
 const rubberband = (x, d, c = 0.55) => (x * d * c) / (d + c * Math.abs(x));
 
+/** Velocity (px/ms) over the last ~100ms of [time, position] samples. */
+function velocity(samples) {
+  const a = samples[0];
+  const b = samples.at(-1);
+  return a && b && b[0] > a[0] ? (b[1] - a[1]) / (b[0] - a[0]) : 0;
+}
+function sample(samples, time, pos) {
+  samples.push([time, pos]);
+  while (samples.length > 2 && time - samples[0][0] > 100) samples.shift();
+}
+
+/**
+ * A damped spring from `from` to `to`, starting at velocity `v` (px/ms),
+ * stepped on animation frames. `frame(x)` paints; `stop(x)` may end early;
+ * `end()` runs once at rest. Returns a cancel function.
+ */
+function runSpring(win, { from, to, v, response, damping, frame, stop, end }) {
+  const k = (2 * Math.PI / response) ** 2;
+  const c = (4 * Math.PI * damping) / response;
+  let x = from - to;
+  let vel = v * 1000;
+  let last = win.performance.now();
+  let raf = win.requestAnimationFrame(function step(now) {
+    let dt = Math.min(0.064, (now - last) / 1000);
+    last = now;
+    while (dt > 0) {
+      const h = Math.min(dt, 1 / 240);
+      vel += (-k * x - c * vel) * h;
+      x += vel * h;
+      dt -= h;
+    }
+    if (stop?.(to + x) || (Math.abs(x) < 0.5 && Math.abs(vel) < 20)) {
+      raf = 0;
+      frame(stop?.(to + x) ? to + x : to);
+      end();
+      return;
+    }
+    frame(to + x);
+    raf = win.requestAnimationFrame(step);
+  });
+  return () => { if (raf) win.cancelAnimationFrame(raf); raf = 0; };
+}
+
+/** Offsets held on native elements through Web Animations, never `style`. */
+function holder() {
+  const holds = new WeakMap();
+  return {
+    paint(el, keyframe, options) {
+      let a = holds.get(el);
+      if (!a || a.playState === "idle") {
+        a = el.animate(keyframe, { duration: 0, fill: "forwards", ...options });
+        holds.set(el, a);
+      } else a.effect.setKeyframes(keyframe);
+    },
+    release(el) { holds.get(el)?.cancel(); holds.delete(el); },
+  };
+}
+
 function sheetDrag(doc, win, signal, isPhone) {
   const reduce = win.matchMedia("(prefers-reduced-motion: reduce)");
   const armed = new WeakSet();
-  const holds = new WeakMap(); // element → Animation holding its offset
+  const { paint, release } = holder();
   let g = null; // the touch being tracked
   let settling = null; // the sheet whose spring is still running
-
-  const paint = (el, keyframe, pseudoElement) => {
-    let a = holds.get(el);
-    if (!a || a.playState === "idle") {
-      a = el.animate(keyframe, { duration: 0, fill: "forwards", pseudoElement });
-      holds.set(el, a);
-    } else a.effect.setKeyframes(keyframe);
-  };
-  const release = (el) => { holds.get(el)?.cancel(); holds.delete(el); };
 
   function sheetAt(target) {
     if (!isPhone()) return null;
@@ -151,7 +200,7 @@ function sheetDrag(doc, win, signal, isPhone) {
   function setOffset(s, y) {
     s.y = y;
     paint(s.el, { transform: `translate3d(0, ${y}px, 0)` });
-    if (s.scrim) paint(s.scrim, { opacity: String(Math.max(0, 1 - y / s.h)) }, s.pseudo);
+    if (s.scrim) paint(s.scrim, { opacity: String(Math.max(0, 1 - y / s.h)) }, s.pseudo && { pseudoElement: s.pseudo });
   }
 
   function finish(s, dismiss) {
@@ -175,33 +224,14 @@ function sheetDrag(doc, win, signal, isPhone) {
 
   // Damped spring from the current offset and the finger's velocity (px/ms).
   function spring(s, to, v, dismiss) {
-    const { response, damping } = dismiss ? SPRING_AWAY : SPRING_BACK;
     if (reduce.matches) { setOffset(s, to); finish(s, dismiss); return; }
-    const k = (2 * Math.PI / response) ** 2;
-    const c = (4 * Math.PI * damping) / response;
-    let x = s.y - to;
-    let vel = v * 1000; // px/s
-    let last = win.performance.now();
     settling = s;
-    s.raf = win.requestAnimationFrame(function step(now) {
-      if (settling !== s || signal.aborted) return;
-      let dt = Math.min(0.064, (now - last) / 1000);
-      last = now;
-      while (dt > 0) {
-        const h = Math.min(dt, 1 / 240);
-        vel += (-k * x - c * vel) * h;
-        x += vel * h;
-        dt -= h;
-      }
+    s.cancel = runSpring(win, {
+      from: s.y, to, v, ...(dismiss ? SPRING_AWAY : SPRING_BACK),
+      frame: (y) => { if (!signal.aborted) setOffset(s, y); },
       // Leaving: done once it is out of sight, no need to settle exactly.
-      const gone = dismiss && s.y >= s.h;
-      if (gone || (Math.abs(x) < 0.5 && Math.abs(vel) < 20)) {
-        setOffset(s, dismiss ? Math.max(s.y, s.h) : to);
-        finish(s, dismiss);
-        return;
-      }
-      setOffset(s, to + x);
-      s.raf = win.requestAnimationFrame(step);
+      stop: dismiss ? (y) => y >= s.h : null,
+      end: () => finish(s, dismiss),
     });
   }
 
@@ -215,7 +245,7 @@ function sheetDrag(doc, win, signal, isPhone) {
     const caught = settling && settling.el === sheet.el ? settling : null;
     if (caught) {
       // Grabbed mid-flight: carry on from where it is on screen.
-      win.cancelAnimationFrame(caught.raf);
+      caught.cancel?.();
       settling = null;
     }
     g = {
@@ -249,9 +279,7 @@ function sheetDrag(doc, win, signal, isPhone) {
     e.stopPropagation(); // keep the drawer's own swipe out of it
     const raw = g.base + (t.clientY - g.y0);
     setOffset(g, raw >= 0 ? raw : -rubberband(-raw, g.h));
-    const now = e.timeStamp || win.performance.now();
-    g.samples.push([now, t.clientY]);
-    while (g.samples.length > 2 && now - g.samples[0][0] > 100) g.samples.shift();
+    sample(g.samples, e.timeStamp || win.performance.now(), t.clientY);
   }
 
   function onEnd(e) {
@@ -259,8 +287,7 @@ function sheetDrag(doc, win, signal, isPhone) {
     g = null;
     if (!s?.dragging) return;
     if ([...e.changedTouches].every((x) => x.identifier !== s.id) && e.type !== "touchcancel") { g = s; return; }
-    const [a, b] = [s.samples[0], s.samples.at(-1)];
-    const v = a && b && b[0] > a[0] ? (b[1] - a[1]) / (b[0] - a[0]) : 0;
+    const v = velocity(s.samples);
     const dismiss = e.type !== "touchcancel" && s.y + project(v) > s.h * 0.5 && s.y > 8;
     spring(s, dismiss ? s.h : 0, v, dismiss);
   }
@@ -273,6 +300,111 @@ function sheetDrag(doc, win, signal, isPhone) {
     el.addEventListener("touchmove", onMove, { passive: false, signal });
     el.addEventListener("touchend", onEnd, { passive: true, signal });
     el.addEventListener("touchcancel", onEnd, { passive: true, signal });
+  };
+}
+
+// Swipe the open sidebar away from anywhere on it, not only from the strip
+// of backdrop beside it. The drawer follows the finger (added on top of the
+// host's own offset), the backdrop fades with it, and on release the flick is
+// projected: it springs back, or slides off and the host's backdrop button
+// closes it. Lists keep scrolling vertically; horizontal scrollers, sheets
+// and a long press (the host's drag-to-reorder) are left alone.
+const DRAWER_SLOP = 10;
+const LONG_PRESS = 300;
+
+function drawerSwipe(doc, win, signal, isPhone) {
+  const reduce = win.matchMedia("(prefers-reduced-motion: reduce)");
+  const { paint, release } = holder();
+  const armed = new WeakSet();
+  let g = null;
+  let cancel = null;
+
+  const backdropOf = (drawer) => drawer.parentElement?.querySelector(':scope > button[class*="_phoneBackdrop"]');
+  function blocked(target, drawer) {
+    if (target.closest("[data-phone-sidebar-view], .rt-list, input, textarea, [contenteditable]")) return true;
+    for (let el = target; el && el !== drawer; el = el.parentElement) {
+      if (el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(win.getComputedStyle(el).overflowX)) return true;
+    }
+    return false;
+  }
+  function setX(s, x) {
+    s.x = x;
+    paint(s.drawer, { transform: `translate3d(${x}px, 0, 0)` }, { composite: "add" });
+    if (s.backdrop) paint(s.backdrop, { opacity: String(Math.max(0, 1 + x / s.w)) });
+  }
+  function settle(s, close, v) {
+    const done = () => {
+      cancel = null;
+      if (!close) { release(s.drawer); if (s.backdrop) release(s.backdrop); return; }
+      // Hold the offset until the host's own close motion has run under it
+      // (it ends by dropping data-open), with a timeout in case it never does.
+      let timer = 0;
+      const watch = new MutationObserver(() => { if (!s.drawer.hasAttribute("data-open")) letGo(); });
+      const letGo = () => {
+        watch.disconnect();
+        win.clearTimeout(timer);
+        release(s.drawer);
+        if (s.backdrop) release(s.backdrop);
+      };
+      watch.observe(s.drawer, { attributes: true, attributeFilter: ["data-open"] });
+      timer = win.setTimeout(letGo, 2000);
+      s.backdrop?.click();
+    };
+    if (reduce.matches) { setX(s, close ? -s.w : 0); done(); return; }
+    cancel = runSpring(win, {
+      from: s.x, to: close ? -s.w : 0, v, ...(close ? SPRING_AWAY : SPRING_BACK),
+      frame: (x) => { if (!signal.aborted) setX(s, x); },
+      stop: close ? (x) => x <= -s.w : null,
+      end: done,
+    });
+  }
+
+  function onStart(e) {
+    g = null;
+    const drawer = e.currentTarget;
+    if (e.touches.length !== 1 || !isPhone() || !drawer.hasAttribute("data-open") || cancel || blocked(e.target, drawer)) return;
+    const t = e.touches[0];
+    g = { drawer, backdrop: backdropOf(drawer), id: t.identifier, x0: t.clientX, y0: t.clientY, t0: e.timeStamp, x: 0, w: drawer.getBoundingClientRect().width, dragging: false, samples: [] };
+  }
+  function onMove(e) {
+    if (!g) return;
+    const t = [...e.changedTouches].find((x) => x.identifier === g.id);
+    if (!t) return;
+    const dx = t.clientX - g.x0;
+    const dy = t.clientY - g.y0;
+    if (!g.dragging) {
+      if (Math.hypot(dx, dy) < DRAWER_SLOP) return;
+      if (dx >= 0 || Math.abs(dx) < Math.abs(dy) * 1.2 || e.timeStamp - g.t0 > LONG_PRESS) { g = null; return; }
+      g.dragging = true;
+      g.x0 = t.clientX;
+    }
+    if (e.cancelable) e.preventDefault();
+    e.stopPropagation();
+    const raw = t.clientX - g.x0;
+    setX(g, raw <= 0 ? Math.max(raw, -g.w) : rubberband(raw, g.w));
+    sample(g.samples, e.timeStamp || win.performance.now(), t.clientX);
+  }
+  function onEnd(e) {
+    const s = g;
+    g = null;
+    if (!s?.dragging) return;
+    const v = velocity(s.samples);
+    const close = e.type !== "touchcancel" && s.x + project(v) < -s.w / 2;
+    settle(s, close, v);
+  }
+  // A swipe that moved the drawer must not also tap whatever it started on.
+  function onClick(e) {
+    if (cancel || g?.dragging) { e.preventDefault(); e.stopPropagation(); }
+  }
+
+  return function arm(drawer) {
+    if (!drawer || armed.has(drawer)) return;
+    armed.add(drawer);
+    drawer.addEventListener("touchstart", onStart, { passive: true, signal });
+    drawer.addEventListener("touchmove", onMove, { passive: false, signal });
+    drawer.addEventListener("touchend", onEnd, { passive: true, signal });
+    drawer.addEventListener("touchcancel", onEnd, { passive: true, signal });
+    drawer.addEventListener("click", onClick, { capture: true, signal });
   };
 }
 
@@ -303,6 +435,7 @@ export function activate(api) {
   };
 
   const armSheet = sheetDrag(doc, win, signal, () => marks.has(MARK.on));
+  const armDrawer = drawerSwipe(doc, win, signal, () => marks.has(MARK.on));
 
   // Variables live in an owned <style> so nothing native is restyled inline.
   const slot = api.dom.mount(doc.body);
@@ -362,7 +495,11 @@ export function activate(api) {
       syncSettings();
     }
     syncReturnFooter(phone ? f : null);
-    if (phone) armSheet(f.querySelector("[data-phone-drawer]"));
+    if (phone) {
+      const drawer = f.querySelector("[data-phone-drawer]");
+      armSheet(drawer);
+      armDrawer(drawer);
+    }
     setMark(MARK.ios, phone && ios);
     // An iPhone turned sideways is wider than the host's phone breakpoint, so
     // the restyle steps aside, but the keyboard still pans the page and covers
