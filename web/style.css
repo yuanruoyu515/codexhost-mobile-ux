@@ -125,8 +125,11 @@
   background: transparent;
 }
 
+/* Pressed glass controls give way under the finger at once and spring back
+   on release. */
 :root[data-cx-ext-mobile-ux-on] :is([data-shell-leading], [data-cx-region="topbar"]) button:active {
-  opacity: 0.55;
+  transform: scale(0.9);
+  transition-duration: 0.1s;
 }
 
 :root[data-cx-ext-mobile-ux-on] [data-cx-region="topbar"] [data-conversation-header-corner] button:active {
@@ -382,6 +385,11 @@
   background: transparent;
 }
 
+/* Over a wallpaper the fade would paint a band of page colour. */
+:root[data-cx-ext-mobile-ux-on] body[data-codexhost-wallpaper] [data-cx-region="conversation"][data-phase="active"] [data-composer-seat]::before {
+  display: none;
+}
+
 /* ---------- transcript ----------
    Messages-style conversation: the user's turns are system-blue bubbles with
    white text; the assistant's replies stay as plain reading text; the small
@@ -430,23 +438,27 @@
 }
 
 :root[data-cx-ext-mobile-ux-on] [data-composer-card] [data-composer-toolbar] button {
-  min-height: 38px;
+  min-height: 44px;
   border-radius: 999px;
 }
 
 /* + and send: the same circle, only the colour differs. */
+/* A 38pt circle inside the host's 44pt touch target: the transparent
+   border is part of the button but not of its fill. */
 :root[data-cx-ext-mobile-ux-on] [data-composer-card] button:is([class*="_add"], [class*="_primary"]) {
   box-sizing: border-box;
   flex: none;
-  width: 38px !important;
-  height: 38px !important;
-  min-width: 38px;
-  min-height: 38px;
+  width: 44px !important;
+  height: 44px !important;
+  min-width: 44px;
+  min-height: 44px;
   margin: 0;
   padding: 0;
-  border: 0;
+  border: 3px solid transparent;
   border-radius: 50%;
+  background-clip: padding-box;
   box-shadow: none;
+  transform: none;
 }
 
 :root[data-cx-ext-mobile-ux-on] [data-composer-card] [data-composer-toolbar] button[class*="_add"] {
@@ -1269,8 +1281,13 @@
   font-size: 17px;
 }
 
-:root[data-cx-ext-mobile-ux-on] [data-phone-drawer] [data-cx-region="sidebar"] [data-row-key] * {
+/* Titles follow the 17pt rows; badges, times and summaries keep their size. */
+:root[data-cx-ext-mobile-ux-on] [data-phone-drawer] [data-cx-region="sidebar"] [data-row-key] :is([class*="_title"], [class*="_label"]) {
   font-size: inherit;
+}
+
+:root[data-cx-ext-mobile-ux-on] [data-phone-drawer] [data-cx-region="sidebar"] [data-row-key] [class*="_time"] {
+  font-size: 13px;
 }
 
 
@@ -1791,7 +1808,7 @@
 @media (prefers-reduced-motion: no-preference) {
   :root[data-cx-ext-mobile-ux-on] body > [data-menu-material]:not([data-cx-ext-mobile-ux-row-menu]),
   :root[data-cx-ext-mobile-ux-on] body > * > [data-menu-material]:not(#ruoyu-chat-tabs-menu) {
-    animation: igm-menu-grow 0.42s var(--igm-pop) both, igm-fade 0.14s linear both;
+    animation: igm-menu-grow 0.36s var(--igm-pop) both, igm-fade 0.12s linear both;
   }
 }
 
@@ -1803,7 +1820,7 @@
 
 @keyframes igm-menu-grow {
   from {
-    transform: scale(0.4);
+    transform: scale(0.6);
   }
 }
 
