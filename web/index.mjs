@@ -21,7 +21,7 @@
  * and scroll positions are left to the host.
  */
 
-const MARK = { on: "on", ios: "ios", kb: "kb", tabs: "tabs", rowMenu: "rowmenu" };
+const MARK = { on: "on", ios: "ios", vv: "vv", kb: "kb", tabs: "tabs", rowMenu: "rowmenu" };
 /** Smaller viewport losses are browser chrome or rounding, not a keyboard. */
 const KEYBOARD_MIN = 120;
 
@@ -364,9 +364,16 @@ export function activate(api) {
     syncReturnFooter(phone ? f : null);
     if (phone) armSheet(f.querySelector("[data-phone-drawer]"));
     setMark(MARK.ios, phone && ios);
+    // An iPhone turned sideways is wider than the host's phone breakpoint, so
+    // the restyle steps aside, but the keyboard still pans the page and covers
+    // the composer. Keep the page pinned to the visual viewport there too.
+    const pin = ios && (phone || (Boolean(f) && coarse.matches && Math.min(win.screen.width, win.screen.height) < 600));
+    setMark(MARK.vv, pin);
     if (!phone) {
       setMark(MARK.kb, false);
       setMark(MARK.tabs, false);
+    }
+    if (!pin) {
       writeVars("");
       keyboard = false;
       return;
@@ -378,11 +385,13 @@ export function activate(api) {
     // The title's up/down arrow toggles CodexHost's own shortcut row. With
     // Codex Tabs installed, that arrow controls the Codex Tabs row instead:
     // the host row's presence is the switch, Codex Tabs is what shows.
-    const conv = f.querySelector('[data-cx-region="conversation"]');
-    const tabs = conv?.querySelector("#ruoyu-chat-tabs");
-    const ownRow = conv?.querySelector('[data-slot="conversation.header.shortcuts"] nav');
-    const active = conv?.getAttribute("data-phase") === "active";
-    setMark(MARK.tabs, Boolean(tabs && !tabs.hidden && (!active || ownRow)));
+    if (phone) {
+      const conv = f.querySelector('[data-cx-region="conversation"]');
+      const tabs = conv?.querySelector("#ruoyu-chat-tabs");
+      const ownRow = conv?.querySelector('[data-slot="conversation.header.shortcuts"] nav');
+      const active = conv?.getAttribute("data-phase") === "active";
+      setMark(MARK.tabs, Boolean(tabs && !tabs.hidden && (!active || ownRow)));
+    }
 
     let height, top;
     const zoomed = vv && Math.abs(vv.scale - 1) > 0.01;
@@ -412,21 +421,28 @@ export function activate(api) {
       if (settle) { win.clearTimeout(settle); timers.delete(settle); }
       settle = later(() => {
         settle = 0;
-        const still = !keyboard && marks.has(MARK.ios) && orientation() === o && (!vv || Math.abs(vv.scale - 1) < 0.01);
+        const still = !keyboard && marks.has(MARK.vv) && orientation() === o && (!vv || Math.abs(vv.scale - 1) < 0.01);
         if (still && (win.scrollY || vv?.offsetTop)) win.scrollTo(0, 0);
       }, 80);
     }
+    if (open && !keyboard && !phone) {
+      // Outside the phone layout (iPhone sideways) the host does not dock the
+      // composer, so the field can sit under the keyboard. Bring it into view
+      // once, inside its own scroller.
+      later(() => {
+        const field = doc.activeElement?.closest?.("[data-composer-card]");
+        if (field && keyboard) field.scrollIntoView({ block: "nearest" });
+      }, 60);
+    }
     keyboard = open;
-    setMark(MARK.kb, open);
+    setMark(MARK.kb, open && phone);
     // With the keyboard closed, use the whole home-screen window even when
     // WebKit reports a shorter visual viewport after a keyboard transition.
     if (standalone && !open) {
       height = win.innerHeight;
       top = 0;
     }
-    writeVars(ios
-      ? `:root{--igm-vvh:${Math.round(height)}px;--igm-vvtop:${Math.round(top)}px}`
-      : "");
+    writeVars(`:root{--igm-vvh:${Math.round(height)}px;--igm-vvtop:${Math.round(top)}px}`);
   }
 
   // Watch only what changes the result: the frame's mount, the conversation

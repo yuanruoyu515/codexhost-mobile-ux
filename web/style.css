@@ -53,14 +53,14 @@
   overscroll-behavior: none;
 }
 
-:root[data-cx-ext-mobile-ux-ios],
-:root[data-cx-ext-mobile-ux-ios] body {
+:root[data-cx-ext-mobile-ux-vv],
+:root[data-cx-ext-mobile-ux-vv] body {
   position: fixed;
   inset: 0;
   overflow: hidden;
 }
 
-:root[data-cx-ext-mobile-ux-ios] #root {
+:root[data-cx-ext-mobile-ux-vv] #root {
   position: fixed;
   left: 0;
   right: 0;
@@ -69,14 +69,14 @@
 }
 
 /* Modal layers are portaled beside #root; they follow the same box. */
-:root[data-cx-ext-mobile-ux-ios] [role="presentation"]:has(> [role="dialog"][aria-modal="true"]) {
+:root[data-cx-ext-mobile-ux-vv] [role="presentation"]:has(> [role="dialog"][aria-modal="true"]) {
   top: var(--igm-vvtop, 0px) !important;
   bottom: auto !important;
   box-sizing: border-box;
   height: var(--igm-vvh, 100%);
 }
 
-:root[data-cx-ext-mobile-ux-ios] [role="presentation"] > [role="dialog"][aria-modal="true"] {
+:root[data-cx-ext-mobile-ux-vv] [role="presentation"] > [role="dialog"][aria-modal="true"] {
   max-block-size: 100%;
 }
 
