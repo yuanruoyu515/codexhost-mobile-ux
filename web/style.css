@@ -108,6 +108,9 @@
 }
 
 :root[data-cx-ext-mobile-ux-on] [data-cx-region="topbar"] [data-conversation-header-corner]:has(button) {
+  /* The host narrows a one-button corner to 36px; keep it a 44pt circle. */
+  width: auto;
+  min-width: 44px;
   height: 44px;
   padding: 0;
   border-radius: 999px;
@@ -566,6 +569,16 @@
   transform: translateX(20px);
 }
 
+/* Pressed, the UISwitch knob stretches toward the free side (the host's own
+   press rule would squeeze it to its desktop size). */
+:root[data-cx-ext-mobile-ux-on] button[role="switch"]:active:not(:disabled) > span {
+  width: 33px;
+}
+
+:root[data-cx-ext-mobile-ux-on] button[role="switch"][aria-checked="true"]:active:not(:disabled) > span {
+  transform: translateX(14px);
+}
+
 :root[data-cx-ext-mobile-ux-on] button[role="switch"]:disabled {
   opacity: 0.4;
 }
@@ -576,7 +589,7 @@
   }
 
   :root[data-cx-ext-mobile-ux-on] button[role="switch"] > span {
-    transition: transform 0.25s var(--igm-ease);
+    transition: transform 0.25s var(--igm-ease), width 0.18s var(--igm-ease);
   }
 }
 
@@ -1119,17 +1132,24 @@
 
 /* Level one */
 :root[data-cx-ext-mobile-ux-on] [data-shortcut-modal="settings"]:not([data-cx-ext-mobile-ux-level2]) > [class*="_nav"] {
+  display: flex;
+  flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
-  overflow-y: auto;
-  padding: 10px 0 calc(24px + var(--igm-safe-b));
+  overflow: hidden;
+  padding: 10px 0 0;
 }
 
+/* Only the section list scrolls; the title and close button stay put, like
+   a navigation bar. */
 :root[data-cx-ext-mobile-ux-on] [data-shortcut-modal="settings"]:not([data-cx-ext-mobile-ux-level2]) [class*="_navList"] {
+  flex: 1 1 auto;
+  min-height: 0;
   flex-direction: column;
-  overflow: visible;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
   gap: 0;
-  padding: 0 20px;
+  padding: 0 20px calc(24px + var(--igm-safe-b));
 }
 
 :root[data-cx-ext-mobile-ux-on] [data-shortcut-modal="settings"]:not([data-cx-ext-mobile-ux-level2]) [class*="_navGroup"] {
@@ -1679,7 +1699,24 @@
   font-size: 17px;
 }
 
-:root[data-cx-ext-mobile-ux-on] :is([data-phone-sidebar-view], [data-cx-ext-mobile-ux-row-menu]) [role^="menuitem"]:active {
+/* Group breaks are the thick grey band of an iOS menu, not a second hairline
+   under the row's own divider. */
+:root[data-cx-ext-mobile-ux-on] :is([data-phone-sidebar-view], [data-cx-ext-mobile-ux-row-menu]) [role="separator"] {
+  height: 8px;
+  margin: 0;
+  border: 0;
+  background: var(--igm-sheet);
+}
+
+:root[data-cx-ext-mobile-ux-on] :is([data-phone-sidebar-view], [data-cx-ext-mobile-ux-row-menu]) [class*="_itemWrap"]:has(> [role="separator"]) > [role^="menuitem"] {
+  border-bottom: 0;
+}
+
+:root[data-cx-ext-mobile-ux-on] :is([data-phone-sidebar-view], [data-cx-ext-mobile-ux-row-menu]) [role^="menuitem"]:is(:hover, :focus):not(:focus-visible) {
+  background: transparent;
+}
+
+:root[data-cx-ext-mobile-ux-on] :is([data-phone-sidebar-view], [data-cx-ext-mobile-ux-row-menu]) [role^="menuitem"]:active:not(:disabled) {
   background: var(--igm-glass-press);
 }
 
@@ -1730,7 +1767,9 @@
   box-shadow: var(--igm-menu-shadow) !important;
   color: var(--igm-ink);
   font-size: 17px;
-  transform-origin: 50% 100%;
+  /* Set from the trigger's side by index.mjs; variables, so the plain
+     markers below are not outranked by this longer selector. */
+  transform-origin: var(--igm-origin-x, 50%) var(--igm-origin-y, 100%);
 }
 
 /* Popovers with two-part rows (project and path) get room for both. */
@@ -1738,11 +1777,9 @@
   width: min(330px, calc(100vw - 24px));
 }
 
-:root[data-cx-ext-mobile-ux-on] [data-menu-material][data-cx-ext-mobile-ux-drop] { transform-origin: 50% 0; }
-:root[data-cx-ext-mobile-ux-on] [data-menu-material][data-cx-ext-mobile-ux-start] { transform-origin: 28px 100%; }
-:root[data-cx-ext-mobile-ux-on] [data-menu-material][data-cx-ext-mobile-ux-end] { transform-origin: calc(100% - 28px) 100%; }
-:root[data-cx-ext-mobile-ux-on] [data-menu-material][data-cx-ext-mobile-ux-drop][data-cx-ext-mobile-ux-start] { transform-origin: 28px 0; }
-:root[data-cx-ext-mobile-ux-on] [data-menu-material][data-cx-ext-mobile-ux-drop][data-cx-ext-mobile-ux-end] { transform-origin: calc(100% - 28px) 0; }
+:root[data-cx-ext-mobile-ux-on] [data-menu-material][data-cx-ext-mobile-ux-drop] { --igm-origin-y: 0; }
+:root[data-cx-ext-mobile-ux-on] [data-menu-material][data-cx-ext-mobile-ux-start] { --igm-origin-x: 28px; }
+:root[data-cx-ext-mobile-ux-on] [data-menu-material][data-cx-ext-mobile-ux-end] { --igm-origin-x: calc(100% - 28px); }
 
 :root[data-cx-ext-mobile-ux-on] :is(body > [data-menu-material]:not([data-cx-ext-mobile-ux-row-menu]), body > * > [data-menu-material]:not(#ruoyu-chat-tabs-menu))
   :is([role^="menuitem"], [role="option"], [class*="_footerAction"]) {
@@ -1780,7 +1817,7 @@
   :is([class*="_itemIcon"], [class*="_rowIcon"]) {
   width: 22px;
   height: 22px;
-  color: var(--igm-ink);
+  color: currentColor;
 }
 
 :root[data-cx-ext-mobile-ux-on] :is(body > [data-menu-material]:not([data-cx-ext-mobile-ux-row-menu]), body > * > [data-menu-material]:not(#ruoyu-chat-tabs-menu))
@@ -1791,7 +1828,7 @@
 
 /* Secondary lines: the 15pt subtitle of an iOS menu item. */
 :root[data-cx-ext-mobile-ux-on] :is(body > [data-menu-material]:not([data-cx-ext-mobile-ux-row-menu]), body > * > [data-menu-material]:not(#ruoyu-chat-tabs-menu))
-  :is([role^="menuitem"], [role="option"]) :is([class*="_description"], [class*="_rowMeta"], [class*="_rowSub"], [class*="_roleHarness"], [class*="_hint"]) {
+  :is([role^="menuitem"], [role="option"]) :is([class*="_description"], [class*="_rowMeta"], [class*="_rowHint"], [class*="_rowStatus"], [class*="_roleHarness"], [class*="_hint"]) {
   color: var(--igm-ink-2);
   font-size: 14px !important;
   line-height: 18px;

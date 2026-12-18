@@ -628,7 +628,16 @@ export function activate(api) {
     for (const menu of doc.querySelectorAll("body > [data-menu-material], body > * > [data-menu-material]")) {
       if (seenMenus.has(menu) || menu.hasAttribute("data-cx-ext-mobile-ux-row-menu")) continue;
       seenMenus.add(menu);
-      markMenuOrigin(api, doc, menu, lastPressed);
+      // The host mounts a menu hidden at 0,0 and places it a frame later;
+      // measure once it is placed (a few frames at most).
+      const pressed = lastPressed;
+      let tries = 4;
+      const measure = () => {
+        if (signal.aborted || !menu.isConnected) return;
+        if (win.getComputedStyle(menu).visibility === "hidden" && --tries > 0) { win.requestAnimationFrame(measure); return; }
+        markMenuOrigin(api, doc, menu, pressed);
+      };
+      measure();
     }
   }
   const settingsWatch = new MutationObserver(() => {
