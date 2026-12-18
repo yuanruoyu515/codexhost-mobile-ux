@@ -7,12 +7,12 @@
   },
   "version": "1.2.0",
   "description": {
-    "en": "Keep the composer in place while scrolling, switch conversations from the phone toolbar, and open session actions from the bottom of the screen.",
-    "zh-CN": "优化手机上的菜单、滚动和输入体验。快速翻看消息时输入框留在原位，会话、文件夹和分区操作从屏幕底部打开。"
+    "en": "Makes CodexHost Web work like a phone app: the iPhone keyboard stops covering the composer, menus and buttons fit a thumb, and sheets and the sidebar close with a swipe.",
+    "zh-CN": "修掉 CodexHost 网页版在手机上的桌面感：键盘不挡输入框，菜单和按钮更好点，面板能下拉、侧栏随手左滑就能关。"
   },
   "details": {
-    "en": "On iPhone, the composer sits above the keyboard. Pop-up menus grow out of the button you tapped, with rows sized for a thumb. Scroll through a long action sheet with the title and back button in view, then tap above the sheet to return to the sidebar. Settings open one group at a time. Pull a sheet down to close it, and swipe the sidebar away from anywhere on it.",
-    "zh-CN": "在 iPhone 上打字时，输入框贴着键盘。弹出菜单从点按的按钮处展开，每一行都方便手指点按。滑动操作列表时，标题和返回键保持可见，轻点面板上方回到侧栏。设置按分组逐级打开。面板往下拉就能关闭，侧栏在任意位置左滑即可收起。"
+    "en": "On a phone, CodexHost Web behaves like a desktop page shrunk down. The iPhone keyboard pans the layout or covers the composer in landscape, popovers and buttons are sized for a mouse, the sidebar's shortcut list pushes threads down, and backing out of a Settings page closes the whole modal. Mobile UX pins the viewport so the composer sits on top of the keyboard in portrait and landscape and stays put while you scroll. Menus open from the button you tapped with thumb-sized rows; tap targets across the toolbar, sidebar, and right pane grow to 44pt. Sidebar shortcuts fold into a 3-column tile grid, and swiping left anywhere on the drawer closes it. Action sheets pull down to close. Settings does too, and splits into two levels so system Back steps up one level instead of closing the whole dialog.",
+    "zh-CN": "在手机上直接开 CodexHost 网页版，就像把桌面页硬塞进了窄屏。iPhone 键盘会把页面顶偏或挡住输入框，菜单和按钮偏小，侧栏一长列快捷入口把会话挤到下面，关面板还得找边缝和小按钮。装上之后，竖屏横屏打字输入框都贴着键盘，翻记录不乱跑。权限、模型等菜单从按钮处放大展开，侧栏入口收成三列宫格，在侧栏任意处左滑就能关；操作面板和设置往下拉即关，两级设置用系统返回只退一级。"
   },
   "author": "yuanruoyu515",
   "categories": [
@@ -26,9 +26,9 @@
   },
   "repository": "https://github.com/yuanruoyu515/codexhost-mobile-ux",
   "screenshots": [
-    "assets/navigation.png",
-    "assets/session-actions.png",
-    "assets/scroll.png",
-    "assets/keyboard.png"
+    "assets/menus.png",
+    "assets/sidebar.png",
+    "assets/action-sheet.png",
+    "assets/settings-dark.png"
   ]
 }
