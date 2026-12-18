@@ -1981,3 +1981,73 @@
 :root[data-cx-ext-mobile-ux-kbwide] [data-composer-dock] {
   display: none;
 }
+
+/* ---------- sidebar shortcuts as tiles ----------
+   The panel list (Import, MCP, plugins, roles, ...) is a column of 44pt
+   rows on desktop; on a phone it becomes a grid of tiles, glyph above a
+   short label, three to a row with room between them. */
+:root[data-cx-ext-mobile-ux-on] [data-phone-drawer] nav[class*="_panelList"] {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 8px 0 8px;
+}
+
+:root[data-cx-ext-mobile-ux-on] [data-phone-drawer] nav[class*="_panelList"] > [class*="_navGlidePill"] {
+  display: none;
+}
+
+:root[data-cx-ext-mobile-ux-on] [data-phone-drawer] nav[class*="_panelList"] button[class*="_panelRow"] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: auto;
+  height: auto;
+  min-height: 66px;
+  margin: 0;
+  padding: 9px 4px 8px;
+  border-radius: 16px;
+  corner-shape: superellipse(1.5);
+  background: var(--igm-fill);
+  color: var(--igm-ink);
+}
+
+:root[data-cx-ext-mobile-ux-on] [data-phone-drawer] nav[class*="_panelList"] button[class*="_panelRow"] [class*="_panelGlyph"] {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin: 0;
+}
+
+:root[data-cx-ext-mobile-ux-on] [data-phone-drawer] nav[class*="_panelList"] button[class*="_panelRow"] [class*="_panelGlyph"] svg {
+  width: 24px;
+  height: 24px;
+}
+
+:root[data-cx-ext-mobile-ux-on] [data-phone-drawer] nav[class*="_panelList"] button[class*="_panelRow"] [class*="_panelTitle"] {
+  display: block;
+  max-width: 100%;
+  margin: 0;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.2;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-cx-ext-mobile-ux-on] [data-phone-drawer] nav[class*="_panelList"] button[class*="_panelRow"]:active {
+    transform: scale(0.94);
+    transition: transform 0.1s;
+  }
+}
+
+:root[data-cx-ext-mobile-ux-on] [data-phone-drawer] nav[class*="_panelList"] button[class*="_panelRow"]:active {
+  background: var(--igm-fill-press, var(--igm-fill));
+}
