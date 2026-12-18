@@ -1693,6 +1693,17 @@
   transform-origin: var(--igm-origin-x, 50%) var(--igm-origin-y, 100%);
 }
 
+/* Only the menu carrying the origin uses it; a menu nested inside does not
+   inherit it. The composer's own trigger menus grow from their button too. */
+:root[data-cx-ext-mobile-ux-on] [data-menu-material]:not([data-cx-ext-mobile-ux-origin]) {
+  --igm-origin-x: initial;
+  --igm-origin-y: initial;
+}
+
+:root[data-cx-ext-mobile-ux-on] [data-composer-card] [data-trigger-menu][data-menu-material][data-cx-ext-mobile-ux-origin] {
+  transform-origin: var(--igm-origin-x) var(--igm-origin-y);
+}
+
 /* Popovers with two-part rows (project and path) get room for both. */
 :root[data-cx-ext-mobile-ux-on] body > [data-menu-material][class*="_popover"] {
   width: min(330px, calc(100vw - 24px));
@@ -1919,9 +1930,10 @@
 /* Hit area only: a wider chrome changes the strip's overflow measure, and the
    host then toggles "All tabs" every frame. */
 :root[data-cx-ext-mobile-ux-on] [data-rightbar-col] [data-dockkit-strip-chrome] button {
+  /* 4px sideways: the chrome's 8px gap is shared, and the last one stays on screen. */
   box-sizing: content-box;
-  padding: 8px;
-  margin: -8px;
+  padding: 8px 4px;
+  margin: -8px -4px;
   background-clip: content-box;
   border-radius: 50%;
   corner-shape: round;
@@ -1931,11 +1943,17 @@
    negative margin makes them taller to hit without moving anything. Height
    only: the host budgets the tab row from these widths and the chip list's
    scrollWidth, and any extra width makes "All tabs" flicker on and off. */
-:root[data-cx-ext-mobile-ux-on] [data-rightbar-col] [data-dockkit-strip] :is([class*="_tabClose"], [class*="_addTab"], [class*="_iconButton"]):not([data-dockkit-strip-chrome] *) {
+:root[data-cx-ext-mobile-ux-on] [data-rightbar-col] [data-dockkit-strip] :is([class*="_tabClose"], [class*="_addTab"], [class*="_iconButton"], [class*="_overflowButton"]):not([data-dockkit-strip-chrome] *) {
   box-sizing: content-box;
   padding: 7px 0;
   margin: -7px 0;
   background-clip: content-box;
+}
+
+/* The chip row is 28px tall and clips vertically; stay inside it. */
+:root[data-cx-ext-mobile-ux-on] [data-rightbar-col] [data-dockkit-strip-tabs] [class*="_tabClose"] {
+  padding: 5px 0;
+  margin: -5px 0;
 }
 
 /* ---------- Reduce Motion ----------

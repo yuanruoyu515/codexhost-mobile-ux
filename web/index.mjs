@@ -85,9 +85,11 @@ function markMenuOrigin(api, doc, menu, pressed, setOrigin) {
     || (pressed?.isConnected && !menu.contains(pressed) ? pressed : null);
   if (!trigger) return;
   const t = trigger.getBoundingClientRect();
-  // Mid-grow the menu is scaled; a fixed menu's offsets give its real box.
-  const m = menu.offsetParent === null && menu.offsetWidth
-    ? { left: menu.offsetLeft, top: menu.offsetTop, width: menu.offsetWidth, height: menu.offsetHeight }
+  // Mid-grow the menu is scaled; offsets from its (unscaled) offset parent
+  // give the box it settles into.
+  const parent = menu.offsetParent?.getBoundingClientRect() ?? { left: 0, top: 0 };
+  const m = menu.offsetWidth
+    ? { left: parent.left + menu.offsetLeft, top: parent.top + menu.offsetTop, width: menu.offsetWidth, height: menu.offsetHeight }
     : menu.getBoundingClientRect();
   if (!m.width) return;
   const clamp = (v, max) => Math.round(Math.min(max, Math.max(0, v)));
@@ -260,7 +262,9 @@ function sheetDrag(doc, win, signal, isPhone) {
   function onStart(e) {
     if (e.touches.length !== 1) return;
     g = null;
-    const sheet = sheetAt(e.target);
+    const el = e.target instanceof Element ? e.target : e.target?.parentElement;
+    if (!el) return;
+    const sheet = sheetAt(el);
     if (!sheet) return;
     const t = e.touches[0];
     const caught = settling && settling.el === sheet.el ? settling : null;
@@ -278,7 +282,7 @@ function sheetDrag(doc, win, signal, isPhone) {
       y: caught ? caught.y : 0,
       h: sheet.el.getBoundingClientRect().height || win.innerHeight,
       // The header and grabber always move the sheet, even over a scrolled list.
-      scroller: e.target.closest('[class*="_header"], [class*="_grabber"], .igm-row-menu-header') ? null : scrollerAbove(e.target, sheet.el),
+      scroller: el.closest('[class*="_header"], [class*="_grabber"], .igm-row-menu-header') ? null : scrollerAbove(el, sheet.el),
       dragging: Boolean(caught),
       samples: [],
     };
@@ -376,7 +380,7 @@ function drawerSwipe(doc, win, signal, isPhone) {
   // motion under our hold. Let go once it has dropped data-open, or as soon
   // as the drawer starts coming back (reopened mid-close), or after 2s.
   function holdWhileClosing(s) {
-    const inlineX = () => Number(/translate3d\((-?[\d.]+)px/.exec(s.drawer.getAttribute("style") || "")?.[1] ?? 0);
+    const inlineX = () => Number(/translate3d\((-?[\d.eE+-]+)px/.exec(s.drawer.getAttribute("style") || "")?.[1] ?? 0);
     if (!s.drawer.hasAttribute("data-open")) { letGoOf(s); return; }
     let lowest = inlineX();
     let timer = 0;
@@ -421,7 +425,7 @@ function drawerSwipe(doc, win, signal, isPhone) {
     if (e.touches.length === 1 || !g) return;
     const s = g;
     g = null;
-    if (s.dragging) settle(s, false, 0);
+    if (s.dragging) { swallowUntil = win.performance.now() + 400; settle(s, false, 0); }
   }
   doc.addEventListener("touchstart", onAnyStart, { capture: true, passive: true, signal });
 
@@ -431,7 +435,8 @@ function drawerSwipe(doc, win, signal, isPhone) {
     // A fresh touch is its own tap; only the swipe's own click is swallowed.
     swallowUntil = 0;
     const drawer = e.currentTarget;
-    if (!isPhone() || !drawer.hasAttribute("data-open") || closing || blocked(e.target, drawer)) return;
+    const el = e.target instanceof Element ? e.target : e.target?.parentElement;
+    if (!el || !isPhone() || !drawer.hasAttribute("data-open") || closing || blocked(el, drawer)) return;
     const t = e.touches[0];
     // Caught while springing back: carry on from where it is.
     const caught = springing && springing.s.drawer === drawer ? springing.s : null;
@@ -548,6 +553,11 @@ export function activate(api) {
   origin.dataset.mobileUx = "menu-origin";
   slot?.container.append(origin);
   let originMenu = null;
+  const clearOrigin = () => {
+    if (originMenu?.isConnected) api.dom.unmark(originMenu, "origin");
+    originMenu = null;
+    origin.textContent = "";
+  };
   const setOrigin = (menu, x, y) => {
     if (originMenu && originMenu !== menu) api.dom.unmark(originMenu, "origin");
     originMenu = menu;
@@ -892,14 +902,21 @@ export function activate(api) {
   doc.addEventListener("pointerdown", (e) => {
     lastPressed = e.target.closest?.('button, [role="button"]') ?? null;
   }, { capture: true, passive: true, signal });
+  // Composer menus (the plus menu) mount inside the card, out of the body
+  // watch's sight; look for one right after a composer button is used.
+  doc.addEventListener("click", (e) => {
+    if (!e.target.closest?.("[data-composer-card] button")) return;
+    win.requestAnimationFrame(() => { if (!signal.aborted) syncMenus(); });
+  }, { capture: true, passive: true, signal });
   function syncMenus() {
     const phone = marks.has(MARK.on);
     rowMenus.sync(phone);
     const rowMenu = phone && doc.querySelector("body > [data-cx-ext-mobile-ux-row-menu]");
     setMark(MARK.rowMenu, Boolean(rowMenu));
     if (rowMenu) armSheet(rowMenu);
+    if (originMenu && !originMenu.isConnected) clearOrigin();
     if (!phone) return;
-    for (const menu of doc.querySelectorAll("body > [data-menu-material], body > * > [data-menu-material]")) {
+    for (const menu of doc.querySelectorAll("body > [data-menu-material], body > * > [data-menu-material], [data-composer-card] [data-trigger-menu][data-menu-material]")) {
       if (seenMenus.has(menu) || menu.hasAttribute("data-cx-ext-mobile-ux-row-menu")) continue;
       seenMenus.add(menu);
       // The host mounts a menu hidden at 0,0 and places it a frame later;
@@ -926,6 +943,7 @@ export function activate(api) {
   // The host removes markers and the mount on deactivation; only our own
   // observers, frames and timers need releasing here.
   return () => {
+    clearOrigin();
     rowMenus.clear();
     sheets.dispose();
     drawers.dispose();
