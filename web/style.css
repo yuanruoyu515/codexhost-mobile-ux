@@ -1943,7 +1943,7 @@
    negative margin makes them taller to hit without moving anything. Height
    only: the host budgets the tab row from these widths and the chip list's
    scrollWidth, and any extra width makes "All tabs" flicker on and off. */
-:root[data-cx-ext-mobile-ux-on] [data-rightbar-col] [data-dockkit-strip] :is([class*="_tabClose"], [class*="_addTab"], [class*="_iconButton"], [class*="_overflowButton"]):not([data-dockkit-strip-chrome] *) {
+:root[data-cx-ext-mobile-ux-on] [data-rightbar-col] [data-dockkit-strip] :is([class*="_addTab"], [class*="_iconButton"], [class*="_overflowButton"]):not([data-dockkit-strip-chrome] *) {
   box-sizing: content-box;
   padding: 7px 0;
   margin: -7px 0;
@@ -1951,9 +1951,11 @@
 }
 
 /* The chip row is 28px tall and clips vertically; stay inside it. */
-:root[data-cx-ext-mobile-ux-on] [data-rightbar-col] [data-dockkit-strip-tabs] [class*="_tabClose"] {
+:root[data-cx-ext-mobile-ux-on] [data-rightbar-col] [data-dockkit-strip] [class*="_tabClose"] {
+  box-sizing: content-box;
   padding: 5px 0;
   margin: -5px 0;
+  background-clip: content-box;
 }
 
 /* ---------- Reduce Motion ----------

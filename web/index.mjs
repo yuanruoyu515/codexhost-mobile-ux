@@ -231,7 +231,8 @@ function sheetDrag(doc, win, signal, isPhone) {
       timers.delete(id);
       if (signal.aborted) return;
       if (s.scrim && !scrimBusy(s.scrim)) release(s.scrim);
-      if (s.el.isConnected) spring(s, 0, 0, false);
+      // Unless the finger has already caught it again.
+      if (s.el.isConnected) { if (g?.el !== s.el) spring(s, 0, 0, false); }
       else release(s.el);
     }, 400);
     timers.add(id);
