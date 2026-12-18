@@ -575,6 +575,20 @@ export function activate(api) {
       settings.querySelector('[class*="_options"]')?.scrollTo?.(0, 0);
     }
   }, { capture: true, signal });
+  // The system back gesture (CodexHost keeps a history sentinel for it) closes
+  // the top overlay. On level two of Settings it should only go back to the
+  // section list, like a navigation stack. Capture listeners on the target run
+  // first, so the host never sees this one; the sentinel is put back as the
+  // host would.
+  const BACK_KEY = "__codexhostMobileBack";
+  win.addEventListener("popstate", (e) => {
+    if (!marks.has(MARK.on) || !settings?.isConnected || !settings.hasAttribute("data-cx-ext-mobile-ux-level2")) return;
+    if (e.state?.[BACK_KEY] !== "base") return;
+    e.stopImmediatePropagation();
+    win.history.pushState({ ...e.state, [BACK_KEY]: "sentinel" }, "");
+    backSlot?.container.querySelector("button")?.click();
+  }, { capture: true, signal });
+
   const seenMenus = new WeakSet();
   let lastPressed = null;
   doc.addEventListener("pointerdown", (e) => {
