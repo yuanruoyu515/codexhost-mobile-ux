@@ -1920,9 +1920,13 @@
   min-height: 44px;
 }
 
+/* Hit area only: a wider chrome changes the strip's overflow measure, and the
+   host then toggles "All tabs" every frame. */
 :root[data-cx-ext-mobile-ux-on] [data-rightbar-col] [data-dockkit-strip-chrome] button {
-  width: 44px;
-  height: 44px;
+  box-sizing: content-box;
+  padding: 8px;
+  margin: -8px;
+  background-clip: content-box;
   border-radius: 50%;
   corner-shape: round;
 }

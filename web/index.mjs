@@ -356,7 +356,9 @@ function drawerSwipe(doc, win, signal, isPhone) {
 
   const backdropOf = (drawer) => drawer.parentElement?.querySelector(':scope > button[class*="_phoneBackdrop"]');
   function blocked(target, drawer) {
-    if (target.closest(`[data-phone-drawer-edge], [data-phone-sidebar-view], .rt-list, ${NO_DRAG}`)) return true;
+    // A session sheet over the drawer (and the scrim around it) is its own layer.
+    if (drawer.querySelector("[data-phone-sidebar-view]")) return true;
+    if (target.closest(`[data-phone-drawer-edge], .rt-list, ${NO_DRAG}`)) return true;
     for (let el = target; el && el !== drawer; el = el.parentElement) {
       if (el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(win.getComputedStyle(el).overflowX)) return true;
     }
