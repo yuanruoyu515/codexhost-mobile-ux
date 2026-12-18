@@ -753,7 +753,7 @@
 
 /* Text fields: borderless filled rounded rects, 44pt tall, 16px so iOS
    never zooms the page on focus. */
-:root:is([data-cx-ext-mobile-ux-on], [data-cx-ext-mobile-ux-vv]) :is(input:not([type]), input[type="text"], input[type="search"], input[type="email"], input[type="url"], input[type="number"], input[type="password"], textarea, select) {
+:root:is([data-cx-ext-mobile-ux-on], [data-cx-ext-mobile-ux-vv]) :is(input:not([type]), input[type="text"], input[type="search"], input[type="email"], input[type="url"], input[type="number"], input[type="password"], input[type="tel"], textarea, select) {
   font-size: 16px !important;
 }
 
@@ -1630,7 +1630,7 @@
   background: var(--igm-sheet);
 }
 
-:root[data-cx-ext-mobile-ux-on] :is([data-phone-sidebar-view], [data-cx-ext-mobile-ux-row-menu]) [class*="_itemWrap"]:is(:has(> [role="separator"]), :has(+ [role="separator"]), :has(+ [class*="_itemWrap"] > [role="separator"]:first-child)) > [role^="menuitem"] {
+:root[data-cx-ext-mobile-ux-on] :is([data-phone-sidebar-view], [data-cx-ext-mobile-ux-row-menu]) [class*="_itemWrap"]:is(:has(+ [role="separator"]), :has(+ [class*="_itemWrap"] > [role="separator"]:first-child)) > [role^="menuitem"] {
   border-bottom: 0;
 }
 

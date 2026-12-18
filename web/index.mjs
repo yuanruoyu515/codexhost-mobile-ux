@@ -160,6 +160,8 @@ function holder() {
   const holds = new Map();
   return {
     paint(el, keyframe, options) {
+      // A sheet removed mid-gesture never ends its touch; drop its hold.
+      for (const [node, held] of holds) if (!node.isConnected) { held.cancel(); holds.delete(node); }
       let a = holds.get(el);
       if (!a || a.playState === "idle") {
         a = el.animate(keyframe, { duration: 0, fill: "forwards", ...options });
@@ -210,7 +212,7 @@ function sheetDrag(doc, win, signal, isPhone) {
     if (s.scrim) paint(s.scrim, { opacity: String(Math.max(0, 1 - y / s.h)) }, s.pseudo && { pseudoElement: s.pseudo });
   }
   // Another sheet may already be using the same scrim (the row menus share body::after).
-  const scrimBusy = (scrim) => g?.scrim === scrim || settling?.scrim === scrim;
+  const scrimBusy = (scrim) => (g?.el.isConnected && g.scrim === scrim) || (settling?.el.isConnected && settling.scrim === scrim);
 
   function finish(s, dismiss) {
     if (settling === s) settling = null;
@@ -274,7 +276,8 @@ function sheetDrag(doc, win, signal, isPhone) {
       base: caught ? caught.y : 0,
       y: caught ? caught.y : 0,
       h: sheet.el.getBoundingClientRect().height || win.innerHeight,
-      scroller: scrollerAbove(e.target, sheet.el),
+      // The header and grabber always move the sheet, even over a scrolled list.
+      scroller: e.target.closest('[class*="_header"], [class*="_grabber"], .igm-row-menu-header') ? null : scrollerAbove(e.target, sheet.el),
       dragging: Boolean(caught),
       samples: [],
     };
@@ -349,7 +352,7 @@ function drawerSwipe(doc, win, signal, isPhone) {
   let g = null;
   let springing = null; // { s, cancel } while springing back or out
   let closing = null; // dispose of the hold kept while the host closes
-  let swallowClick = 0; // a swipe must not also tap what it started on
+  let swallowUntil = 0; // a swipe must not also tap what it started on
 
   const backdropOf = (drawer) => drawer.parentElement?.querySelector(':scope > button[class*="_phoneBackdrop"]');
   function blocked(target, drawer) {
@@ -371,6 +374,7 @@ function drawerSwipe(doc, win, signal, isPhone) {
   // as the drawer starts coming back (reopened mid-close), or after 2s.
   function holdWhileClosing(s) {
     const inlineX = () => Number(/translate3d\((-?[\d.]+)px/.exec(s.drawer.getAttribute("style") || "")?.[1] ?? 0);
+    if (!s.drawer.hasAttribute("data-open")) { letGoOf(s); return; }
     let lowest = inlineX();
     let timer = 0;
     const watch = new MutationObserver(() => {
@@ -416,7 +420,6 @@ function drawerSwipe(doc, win, signal, isPhone) {
       return;
     }
     g = null;
-    swallowClick = 0;
     const drawer = e.currentTarget;
     if (!isPhone() || !drawer.hasAttribute("data-open") || closing || blocked(e.target, drawer)) return;
     const t = e.touches[0];
@@ -449,7 +452,6 @@ function drawerSwipe(doc, win, signal, isPhone) {
       g.dragging = true;
       g.x0 = t.clientX;
     }
-    swallowClick = 1;
     if (e.cancelable) e.preventDefault();
     e.stopPropagation();
     const raw = g.base + (t.clientX - g.x0);
@@ -461,13 +463,15 @@ function drawerSwipe(doc, win, signal, isPhone) {
     if (!s?.dragging) { if (!e.touches?.length) g = null; return; }
     if (e.type !== "touchcancel" && [...e.changedTouches].every((x) => x.identifier !== s.id)) return;
     g = null;
+    // WebKit sends no click after a cancelled move, so this must expire.
+    swallowUntil = win.performance.now() + 400;
     const v = velocity(s.samples, e.timeStamp || win.performance.now());
     const close = e.type !== "touchcancel" && s.x + project(v) < -s.w / 2;
     settle(s, close, v);
   }
   function onClick(e) {
-    if (!swallowClick) return;
-    swallowClick = 0;
+    if (win.performance.now() > swallowUntil) return;
+    swallowUntil = 0;
     e.preventDefault();
     e.stopPropagation();
   }
@@ -587,7 +591,7 @@ export function activate(api) {
       armDrawer(drawer);
       // Form pages (Move to project, Rename) close the sheet from their leading
       // button, which the stylesheet draws as an xmark; name it to match.
-      for (const back of drawer?.querySelectorAll('[data-phone-sidebar-view]:not(:has([class*="_phoneDetails"])) [class*="_header"] > button[class*="_back"]') ?? []) {
+      for (const back of drawer?.querySelectorAll('[data-phone-sidebar-view]:not(:has([class*="_phoneDetails"])):not([data-phone-sidebar-view] ~ [data-phone-sidebar-view]) [class*="_header"] > button[class*="_back"]') ?? []) {
         const label = (root.lang || win.navigator.language || "").toLowerCase().startsWith("zh") ? "关闭" : "Close";
         if (back.getAttribute("aria-label") !== label) back.setAttribute("aria-label", label);
       }
@@ -688,6 +692,12 @@ export function activate(api) {
     if (pending) return;
     for (const r of records) {
       if (r.type === "attributes") { schedule(); return; }
+      // Inside the transcript only a region (the composer dock) mounting
+      // matters; streamed content is skipped without searching its subtree.
+      if (r.target.closest?.("[data-conversation-scroll]")) {
+        if ([...r.addedNodes, ...r.removedNodes].some((n) => n.matches?.("[data-cx-region]"))) { schedule(); return; }
+        continue;
+      }
       for (const n of r.addedNodes) if (relevant(n)) { schedule(); return; }
       for (const n of r.removedNodes) if (relevant(n)) { schedule(); return; }
     }
@@ -835,12 +845,17 @@ export function activate(api) {
   function stackBack() {
     if (!marks.has(MARK.on)) return null;
     // A menu or another dialog above takes Back first; the host closes it.
-    if (doc.querySelector('body > [data-menu-material], body > * > [data-menu-material], [role="listbox"]')) return null;
-    const modals = doc.querySelectorAll('[role="dialog"][aria-modal="true"]');
-    if (settings?.isConnected && modals[modals.length - 1] !== settings && !settings.contains(modals[modals.length - 1])) return null;
-    if (settings?.isConnected && settings.hasAttribute("data-cx-ext-mobile-ux-level2")) return backSlot?.container.querySelector("button");
+    const shown = (el) => !el.closest("[hidden], [inert]");
+    if ([...doc.querySelectorAll('body > [data-menu-material], body > * > [data-menu-material], [role="listbox"]')].some(shown)) return null;
+    const top = [...doc.querySelectorAll('[role="dialog"][aria-modal="true"]')].filter(shown).at(-1);
+    if (settings?.isConnected) {
+      if (top && top !== settings) return null;
+      return settings.hasAttribute("data-cx-ext-mobile-ux-level2") ? backSlot?.container.querySelector("button") : null;
+    }
     const views = doc.querySelectorAll("[data-phone-drawer][data-open] [data-phone-sidebar-view]");
-    return views.length > 1 ? views[views.length - 1].querySelector('[class*="_header"] > button') : null;
+    const last = views[views.length - 1];
+    if (views.length < 2 || (top && !last.contains(top) && !top.contains(last))) return null;
+    return last.querySelector('[class*="_header"] > button');
   }
   win.addEventListener("popstate", (e) => {
     if (e.state?.[BACK_KEY] !== "base") return;
