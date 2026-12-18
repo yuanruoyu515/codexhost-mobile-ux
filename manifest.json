@@ -5,7 +5,7 @@
     "en": "Mobile UX",
     "zh-CN": "移动端体验优化"
   },
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": {
     "en": "Makes CodexHost Web work like a phone app: the iPhone keyboard stops covering the composer, menus and buttons fit a thumb, and sheets and the sidebar close with a swipe.",
     "zh-CN": "修掉 CodexHost 网页版在手机上的桌面感：键盘不挡输入框，菜单和按钮更好点，面板能下拉、侧栏随手左滑就能关。"
