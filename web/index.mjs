@@ -85,7 +85,10 @@ function markMenuOrigin(api, doc, menu, pressed) {
     || (pressed?.isConnected && !menu.contains(pressed) ? pressed : null);
   if (!trigger) return;
   const t = trigger.getBoundingClientRect();
-  const m = menu.getBoundingClientRect();
+  // Mid-grow the menu is scaled; a fixed menu's offsets give its real box.
+  const m = menu.offsetParent === null && menu.offsetWidth
+    ? { left: menu.offsetLeft, top: menu.offsetTop, width: menu.offsetWidth, height: menu.offsetHeight }
+    : menu.getBoundingClientRect();
   if (!m.width) return;
   if (m.top + m.height / 2 > t.top + t.height / 2) api.dom.mark(menu, "drop");
   const x = (t.left + t.width / 2 - m.left) / m.width;
@@ -154,7 +157,7 @@ function runSpring(win, { from, to, v, response, damping, frame, stop, end }) {
 
 /** Offsets held on native elements through Web Animations, never `style`. */
 function holder() {
-  const holds = new WeakMap();
+  const holds = new Map();
   return {
     paint(el, keyframe, options) {
       let a = holds.get(el);
@@ -164,18 +167,24 @@ function holder() {
       } else a.effect.setKeyframes(keyframe);
     },
     release(el) { holds.get(el)?.cancel(); holds.delete(el); },
+    releaseAll() { for (const a of holds.values()) a.cancel(); holds.clear(); },
   };
 }
+
+/** Where a drag must never start: text entry and sliders keep their touches. */
+const NO_DRAG = 'input, textarea, select, [role="slider"], [contenteditable=""], [contenteditable="true"]';
+const SHEET_SLOP = 3;
 
 function sheetDrag(doc, win, signal, isPhone) {
   const reduce = win.matchMedia("(prefers-reduced-motion: reduce)");
   const armed = new WeakSet();
-  const { paint, release } = holder();
+  const { paint, release, releaseAll } = holder();
+  const timers = new Set();
   let g = null; // the touch being tracked
   let settling = null; // the sheet whose spring is still running
 
   function sheetAt(target) {
-    if (!isPhone()) return null;
+    if (!isPhone() || target.closest?.(NO_DRAG)) return null;
     const settings = target.closest?.('[data-shortcut-modal="settings"]');
     if (settings) return { el: settings, scrim: settings.parentElement?.querySelector(':scope > [aria-hidden="true"]') };
     const row = target.closest?.("body > [data-cx-ext-mobile-ux-row-menu]");
@@ -195,34 +204,35 @@ function sheetDrag(doc, win, signal, isPhone) {
     return null;
   }
 
-  function offsetOf(el) {
-    const m = win.getComputedStyle(el).transform;
-    return m && m !== "none" ? new DOMMatrixReadOnly(m).m42 : 0;
-  }
-
   function setOffset(s, y) {
     s.y = y;
     paint(s.el, { transform: `translate3d(0, ${y}px, 0)` });
     if (s.scrim) paint(s.scrim, { opacity: String(Math.max(0, 1 - y / s.h)) }, s.pseudo && { pseudoElement: s.pseudo });
   }
+  // Another sheet may already be using the same scrim (the row menus share body::after).
+  const scrimBusy = (scrim) => g?.scrim === scrim || settling?.scrim === scrim;
 
   function finish(s, dismiss) {
     if (settling === s) settling = null;
     if (!dismiss) {
       release(s.el);
-      if (s.scrim) release(s.scrim);
+      if (s.scrim && !scrimBusy(s.scrim)) release(s.scrim);
       return;
     }
-    // Close through the host so focus, history and state stay its own.
-    const focus = doc.activeElement && doc.activeElement !== doc.body ? doc.activeElement : s.el;
-    focus.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true, cancelable: true }));
-    // The scrim may outlive the sheet (the row menu's is body::after), so its
-    // hold always goes. If something kept the sheet open, bring it back.
-    win.setTimeout(() => {
-      if (s.scrim) release(s.scrim);
+    // Close through the host so focus, history and state stay its own. Only
+    // focus inside the sheet may receive it; anything behind it must not.
+    const active = doc.activeElement;
+    const target = active && s.el.contains(active) ? active : s.el;
+    target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true, cancelable: true }));
+    // If something kept the sheet open, bring it back.
+    const id = win.setTimeout(() => {
+      timers.delete(id);
+      if (signal.aborted) return;
+      if (s.scrim && !scrimBusy(s.scrim)) release(s.scrim);
       if (s.el.isConnected) spring(s, 0, 0, false);
       else release(s.el);
     }, 400);
+    timers.add(id);
   }
 
   // Damped spring from the current offset and the finger's velocity (px/ms).
@@ -239,8 +249,14 @@ function sheetDrag(doc, win, signal, isPhone) {
   }
 
   function onStart(e) {
+    if (e.touches.length !== 1) {
+      // A second finger ends the drag where it is: back to rest.
+      const s = g;
+      g = null;
+      if (s?.dragging) spring(s, 0, 0, false);
+      return;
+    }
     g = null;
-    if (e.touches.length !== 1) return;
     const sheet = sheetAt(e.target);
     if (!sheet) return;
     const t = e.touches[0];
@@ -271,8 +287,10 @@ function sheetDrag(doc, win, signal, isPhone) {
     const dx = t.clientX - g.x0;
     const dy = t.clientY - g.y0;
     if (!g.dragging) {
-      // Decide on the first movement, while iOS still lets the move be cancelled.
-      if (Math.abs(dx) > Math.abs(dy) || dy <= 0 || (g.scroller && g.scroller.scrollTop > 0)) { g = null; return; }
+      if (Math.hypot(dx, dy) < SHEET_SLOP) return;
+      // Decide early, while iOS still lets the move be cancelled; once the
+      // browser has started its own scroll, leave the gesture to it.
+      if (!e.cancelable || Math.abs(dx) > Math.abs(dy) || dy <= 0 || (g.scroller && g.scroller.scrollTop > 0)) { g = null; return; }
       g.dragging = true;
       g.y0 = t.clientY;
     }
@@ -285,22 +303,32 @@ function sheetDrag(doc, win, signal, isPhone) {
 
   function onEnd(e) {
     const s = g;
+    if (!s?.dragging) { if (!e.touches?.length) g = null; return; }
+    if (e.type !== "touchcancel" && [...e.changedTouches].every((x) => x.identifier !== s.id)) return;
     g = null;
-    if (!s?.dragging) return;
-    if ([...e.changedTouches].every((x) => x.identifier !== s.id) && e.type !== "touchcancel") { g = s; return; }
     const v = velocity(s.samples, e.timeStamp || win.performance.now());
     const dismiss = e.type !== "touchcancel" && s.y + project(v) > s.h * 0.5 && s.y > 8;
     spring(s, dismiss ? s.h : 0, v, dismiss);
   }
 
-  // Called whenever a sheet host may have appeared.
-  return function arm(el) {
-    if (!el || armed.has(el)) return;
-    armed.add(el);
-    el.addEventListener("touchstart", onStart, { passive: true, signal });
-    el.addEventListener("touchmove", onMove, { passive: false, signal });
-    el.addEventListener("touchend", onEnd, { passive: true, signal });
-    el.addEventListener("touchcancel", onEnd, { passive: true, signal });
+  return {
+    // Called whenever a sheet host may have appeared.
+    arm(el) {
+      if (!el || armed.has(el)) return;
+      armed.add(el);
+      el.addEventListener("touchstart", onStart, { passive: true, signal });
+      el.addEventListener("touchmove", onMove, { passive: false, signal });
+      el.addEventListener("touchend", onEnd, { passive: true, signal });
+      el.addEventListener("touchcancel", onEnd, { passive: true, signal });
+    },
+    dispose() {
+      settling?.cancel?.();
+      settling = null;
+      g = null;
+      for (const id of timers) win.clearTimeout(id);
+      timers.clear();
+      releaseAll();
+    },
   };
 }
 
@@ -308,21 +336,24 @@ function sheetDrag(doc, win, signal, isPhone) {
 // of backdrop beside it. The drawer follows the finger (added on top of the
 // host's own offset), the backdrop fades with it, and on release the flick is
 // projected: it springs back, or slides off and the host's backdrop button
-// closes it. Lists keep scrolling vertically; horizontal scrollers, sheets
-// and a long press (the host's drag-to-reorder) are left alone.
+// closes it. Lists keep scrolling vertically; the host's own drag edge,
+// horizontal scrollers, controls, sheets and a long press (the host's
+// drag-to-reorder) are left alone.
 const DRAWER_SLOP = 10;
 const LONG_PRESS = 300;
 
 function drawerSwipe(doc, win, signal, isPhone) {
   const reduce = win.matchMedia("(prefers-reduced-motion: reduce)");
-  const { paint, release } = holder();
+  const { paint, release, releaseAll } = holder();
   const armed = new WeakSet();
   let g = null;
-  let cancel = null;
+  let springing = null; // { s, cancel } while springing back or out
+  let closing = null; // dispose of the hold kept while the host closes
+  let swallowClick = 0; // a swipe must not also tap what it started on
 
   const backdropOf = (drawer) => drawer.parentElement?.querySelector(':scope > button[class*="_phoneBackdrop"]');
   function blocked(target, drawer) {
-    if (target.closest("[data-phone-sidebar-view], .rt-list, input, textarea, [contenteditable]")) return true;
+    if (target.closest(`[data-phone-drawer-edge], [data-phone-sidebar-view], .rt-list, ${NO_DRAG}`)) return true;
     for (let el = target; el && el !== drawer; el = el.parentElement) {
       if (el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(win.getComputedStyle(el).overflowX)) return true;
     }
@@ -333,39 +364,78 @@ function drawerSwipe(doc, win, signal, isPhone) {
     paint(s.drawer, { transform: `translate3d(${x}px, 0, 0)` }, { composite: "add" });
     if (s.backdrop) paint(s.backdrop, { opacity: String(Math.max(0, 1 + x / s.w)) });
   }
+  const letGoOf = (s) => { release(s.drawer); if (s.backdrop) release(s.backdrop); };
+
+  // After the host's backdrop button is pressed, the host runs its own close
+  // motion under our hold. Let go once it has dropped data-open, or as soon
+  // as the drawer starts coming back (reopened mid-close), or after 2s.
+  function holdWhileClosing(s) {
+    const inlineX = () => Number(/translate3d\((-?[\d.]+)px/.exec(s.drawer.getAttribute("style") || "")?.[1] ?? 0);
+    let lowest = inlineX();
+    let timer = 0;
+    const watch = new MutationObserver(() => {
+      const x = inlineX();
+      if (!s.drawer.hasAttribute("data-open") || x > lowest + 1) { dispose(); return; }
+      lowest = Math.min(lowest, x);
+    });
+    const dispose = () => {
+      watch.disconnect();
+      win.clearTimeout(timer);
+      if (closing === dispose) closing = null;
+      letGoOf(s);
+    };
+    watch.observe(s.drawer, { attributes: true, attributeFilter: ["data-open", "style"] });
+    timer = win.setTimeout(dispose, 2000);
+    closing = dispose;
+    s.backdrop?.click();
+  }
+
   function settle(s, close, v) {
     const done = () => {
-      cancel = null;
-      if (!close) { release(s.drawer); if (s.backdrop) release(s.backdrop); return; }
-      // Hold the offset until the host's own close motion has run under it
-      // (it ends by dropping data-open), with a timeout in case it never does.
-      let timer = 0;
-      const watch = new MutationObserver(() => { if (!s.drawer.hasAttribute("data-open")) letGo(); });
-      const letGo = () => {
-        watch.disconnect();
-        win.clearTimeout(timer);
-        release(s.drawer);
-        if (s.backdrop) release(s.backdrop);
-      };
-      watch.observe(s.drawer, { attributes: true, attributeFilter: ["data-open"] });
-      timer = win.setTimeout(letGo, 2000);
-      s.backdrop?.click();
+      springing = null;
+      if (close) holdWhileClosing(s);
+      else letGoOf(s);
     };
     if (reduce.matches) { setX(s, close ? -s.w : 0); done(); return; }
-    cancel = runSpring(win, {
-      from: s.x, to: close ? -s.w : 0, v, ...(close ? SPRING_AWAY : SPRING_BACK),
-      frame: (x) => { if (!signal.aborted) setX(s, x); },
-      stop: close ? (x) => x <= -s.w : null,
-      end: done,
-    });
+    springing = {
+      s,
+      cancel: runSpring(win, {
+        from: s.x, to: close ? -s.w : 0, v, ...(close ? SPRING_AWAY : SPRING_BACK),
+        frame: (x) => { if (!signal.aborted) setX(s, x); },
+        stop: close ? (x) => x <= -s.w : null,
+        end: done,
+      }),
+    };
   }
 
   function onStart(e) {
+    if (e.touches.length !== 1) {
+      const s = g;
+      g = null;
+      if (s?.dragging) settle(s, false, 0);
+      return;
+    }
     g = null;
+    swallowClick = 0;
     const drawer = e.currentTarget;
-    if (e.touches.length !== 1 || !isPhone() || !drawer.hasAttribute("data-open") || cancel || blocked(e.target, drawer)) return;
+    if (!isPhone() || !drawer.hasAttribute("data-open") || closing || blocked(e.target, drawer)) return;
     const t = e.touches[0];
-    g = { drawer, backdrop: backdropOf(drawer), id: t.identifier, x0: t.clientX, y0: t.clientY, t0: e.timeStamp, x: 0, w: drawer.getBoundingClientRect().width, dragging: false, samples: [] };
+    // Caught while springing back: carry on from where it is.
+    const caught = springing && springing.s.drawer === drawer ? springing.s : null;
+    if (caught) { springing.cancel(); springing = null; }
+    g = {
+      drawer,
+      backdrop: backdropOf(drawer),
+      id: t.identifier,
+      x0: t.clientX,
+      y0: t.clientY,
+      t0: e.timeStamp,
+      base: caught ? caught.x : 0,
+      x: caught ? caught.x : 0,
+      w: drawer.getBoundingClientRect().width || 320,
+      dragging: Boolean(caught),
+      samples: [],
+    };
   }
   function onMove(e) {
     if (!g) return;
@@ -375,37 +445,50 @@ function drawerSwipe(doc, win, signal, isPhone) {
     const dy = t.clientY - g.y0;
     if (!g.dragging) {
       if (Math.hypot(dx, dy) < DRAWER_SLOP) return;
-      if (dx >= 0 || Math.abs(dx) < Math.abs(dy) * 1.2 || e.timeStamp - g.t0 > LONG_PRESS) { g = null; return; }
+      if (!e.cancelable || dx >= 0 || Math.abs(dx) < Math.abs(dy) * 1.2 || e.timeStamp - g.t0 > LONG_PRESS) { g = null; return; }
       g.dragging = true;
       g.x0 = t.clientX;
     }
+    swallowClick = 1;
     if (e.cancelable) e.preventDefault();
     e.stopPropagation();
-    const raw = t.clientX - g.x0;
+    const raw = g.base + (t.clientX - g.x0);
     setX(g, raw <= 0 ? Math.max(raw, -g.w) : rubberband(raw, g.w));
     sample(g.samples, e.timeStamp || win.performance.now(), t.clientX);
   }
   function onEnd(e) {
     const s = g;
+    if (!s?.dragging) { if (!e.touches?.length) g = null; return; }
+    if (e.type !== "touchcancel" && [...e.changedTouches].every((x) => x.identifier !== s.id)) return;
     g = null;
-    if (!s?.dragging) return;
     const v = velocity(s.samples, e.timeStamp || win.performance.now());
     const close = e.type !== "touchcancel" && s.x + project(v) < -s.w / 2;
     settle(s, close, v);
   }
-  // A swipe that moved the drawer must not also tap whatever it started on.
   function onClick(e) {
-    if (cancel || g?.dragging) { e.preventDefault(); e.stopPropagation(); }
+    if (!swallowClick) return;
+    swallowClick = 0;
+    e.preventDefault();
+    e.stopPropagation();
   }
 
-  return function arm(drawer) {
-    if (!drawer || armed.has(drawer)) return;
-    armed.add(drawer);
-    drawer.addEventListener("touchstart", onStart, { passive: true, signal });
-    drawer.addEventListener("touchmove", onMove, { passive: false, signal });
-    drawer.addEventListener("touchend", onEnd, { passive: true, signal });
-    drawer.addEventListener("touchcancel", onEnd, { passive: true, signal });
-    drawer.addEventListener("click", onClick, { capture: true, signal });
+  return {
+    arm(drawer) {
+      if (!drawer || armed.has(drawer)) return;
+      armed.add(drawer);
+      drawer.addEventListener("touchstart", onStart, { passive: true, signal });
+      drawer.addEventListener("touchmove", onMove, { passive: false, signal });
+      drawer.addEventListener("touchend", onEnd, { passive: true, signal });
+      drawer.addEventListener("touchcancel", onEnd, { passive: true, signal });
+      drawer.addEventListener("click", onClick, { capture: true, signal });
+    },
+    dispose() {
+      springing?.cancel();
+      springing = null;
+      closing?.();
+      g = null;
+      releaseAll();
+    },
   };
 }
 
@@ -435,8 +518,10 @@ export function activate(api) {
     else { api.dom.unmark(root, name); marks.delete(name); }
   };
 
-  const armSheet = sheetDrag(doc, win, signal, () => marks.has(MARK.on));
-  const armDrawer = drawerSwipe(doc, win, signal, () => marks.has(MARK.on));
+  const sheets = sheetDrag(doc, win, signal, () => marks.has(MARK.on));
+  const drawers = drawerSwipe(doc, win, signal, () => marks.has(MARK.on));
+  const armSheet = sheets.arm;
+  const armDrawer = drawers.arm;
 
   // Variables live in an owned <style> so nothing native is restyled inline.
   const slot = api.dom.mount(doc.body);
@@ -517,7 +602,7 @@ export function activate(api) {
       setMark(MARK.kb, false);
       setMark(MARK.tabs, false);
     }
-    if (!pin) {
+    if (!phone && !pin) {
       setMark(MARK.kbWide, false);
       writeVars("");
       keyboard = false;
@@ -590,7 +675,8 @@ export function activate(api) {
       height = win.innerHeight;
       top = 0;
     }
-    writeVars(`:root{--igm-vvh:${Math.round(height)}px;--igm-vvtop:${Math.round(top)}px}`);
+    // Android resizes the layout for the keyboard itself; only iOS needs the pin.
+    writeVars(pin ? `:root{--igm-vvh:${Math.round(height)}px;--igm-vvtop:${Math.round(top)}px}` : "");
   }
 
   // Watch only what changes the result: the frame's mount, the conversation
@@ -748,6 +834,10 @@ export function activate(api) {
   const BACK_KEY = "__codexhostMobileBack";
   function stackBack() {
     if (!marks.has(MARK.on)) return null;
+    // A menu or another dialog above takes Back first; the host closes it.
+    if (doc.querySelector('body > [data-menu-material], body > * > [data-menu-material], [role="listbox"]')) return null;
+    const modals = doc.querySelectorAll('[role="dialog"][aria-modal="true"]');
+    if (settings?.isConnected && modals[modals.length - 1] !== settings && !settings.contains(modals[modals.length - 1])) return null;
     if (settings?.isConnected && settings.hasAttribute("data-cx-ext-mobile-ux-level2")) return backSlot?.container.querySelector("button");
     const views = doc.querySelectorAll("[data-phone-drawer][data-open] [data-phone-sidebar-view]");
     return views.length > 1 ? views[views.length - 1].querySelector('[class*="_header"] > button') : null;
@@ -801,6 +891,8 @@ export function activate(api) {
   // observers, frames and timers need releasing here.
   return () => {
     rowMenus.clear();
+    sheets.dispose();
+    drawers.dispose();
     syncReturnFooter(null);
     if (pending) win.cancelAnimationFrame(pending);
     for (const id of timers) win.clearTimeout(id);

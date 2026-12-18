@@ -127,9 +127,11 @@
 
 /* Pressed glass controls give way under the finger at once and spring back
    on release. */
-:root[data-cx-ext-mobile-ux-on] :is([data-shell-leading], [data-cx-region="topbar"]) button:active {
-  transform: scale(0.9);
-  transition-duration: 0.1s;
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-cx-ext-mobile-ux-on] :is([data-shell-leading], [data-cx-region="topbar"] [data-conversation-header-corner]) button:active {
+    transform: scale(0.9);
+    transition-duration: 0.1s;
+  }
 }
 
 :root[data-cx-ext-mobile-ux-on] [data-cx-region="topbar"] [data-conversation-header-corner] button:active {
@@ -292,7 +294,7 @@
   padding-bottom: var(--igm-float-b);
 }
 
-:root[data-cx-ext-mobile-ux-on] [data-composer-variant] [data-composer-input] {
+:root:is([data-cx-ext-mobile-ux-on], [data-cx-ext-mobile-ux-vv]) [data-composer-variant] [data-composer-input] {
   /* 16px stops iOS from zooming the page when the editor takes focus. */
   font-size: max(16px, 1em);
 }
@@ -751,7 +753,7 @@
 
 /* Text fields: borderless filled rounded rects, 44pt tall, 16px so iOS
    never zooms the page on focus. */
-:root[data-cx-ext-mobile-ux-on] :is(input:not([type]), input[type="text"], input[type="search"], input[type="email"], input[type="url"], input[type="number"], input[type="password"], textarea, select) {
+:root:is([data-cx-ext-mobile-ux-on], [data-cx-ext-mobile-ux-vv]) :is(input:not([type]), input[type="text"], input[type="search"], input[type="email"], input[type="url"], input[type="number"], input[type="password"], textarea, select) {
   font-size: 16px !important;
 }
 
@@ -1628,7 +1630,7 @@
   background: var(--igm-sheet);
 }
 
-:root[data-cx-ext-mobile-ux-on] :is([data-phone-sidebar-view], [data-cx-ext-mobile-ux-row-menu]) [class*="_itemWrap"]:has(> [role="separator"]) > [role^="menuitem"] {
+:root[data-cx-ext-mobile-ux-on] :is([data-phone-sidebar-view], [data-cx-ext-mobile-ux-row-menu]) [class*="_itemWrap"]:is(:has(> [role="separator"]), :has(+ [role="separator"]), :has(+ [class*="_itemWrap"] > [role="separator"]:first-child)) > [role^="menuitem"] {
   border-bottom: 0;
 }
 
@@ -1892,12 +1894,12 @@
    Rename, …) replace the actions, and their leading button closes the whole
    sheet. Draw it as the close mark it is, not a back chevron that promises
    a previous page. */
-:root[data-cx-ext-mobile-ux-on] [data-phone-drawer] [data-phone-sidebar-view]:not(:has([class*="_phoneDetails"])) [class*="_header"] > button[class*="_back"] svg {
+:root[data-cx-ext-mobile-ux-on] [data-phone-drawer] [data-phone-sidebar-view]:not(:has([class*="_phoneDetails"])):not([data-phone-sidebar-view] ~ [data-phone-sidebar-view]) [class*="_header"] > button[class*="_back"] svg {
   display: none;
 }
 
-:root[data-cx-ext-mobile-ux-on] [data-phone-drawer] [data-phone-sidebar-view]:not(:has([class*="_phoneDetails"])) [class*="_header"] > button[class*="_back"]::before,
-:root[data-cx-ext-mobile-ux-on] [data-phone-drawer] [data-phone-sidebar-view]:not(:has([class*="_phoneDetails"])) [class*="_header"] > button[class*="_back"]::after {
+:root[data-cx-ext-mobile-ux-on] [data-phone-drawer] [data-phone-sidebar-view]:not(:has([class*="_phoneDetails"])):not([data-phone-sidebar-view] ~ [data-phone-sidebar-view]) [class*="_header"] > button[class*="_back"]::before,
+:root[data-cx-ext-mobile-ux-on] [data-phone-drawer] [data-phone-sidebar-view]:not(:has([class*="_phoneDetails"])):not([data-phone-sidebar-view] ~ [data-phone-sidebar-view]) [class*="_header"] > button[class*="_back"]::after {
   content: "";
   grid-area: 1 / 1;
   width: 14px;
@@ -1907,7 +1909,7 @@
   transform: rotate(45deg);
 }
 
-:root[data-cx-ext-mobile-ux-on] [data-phone-drawer] [data-phone-sidebar-view]:not(:has([class*="_phoneDetails"])) [class*="_header"] > button[class*="_back"]::after {
+:root[data-cx-ext-mobile-ux-on] [data-phone-drawer] [data-phone-sidebar-view]:not(:has([class*="_phoneDetails"])):not([data-phone-sidebar-view] ~ [data-phone-sidebar-view]) [class*="_header"] > button[class*="_back"]::after {
   transform: rotate(-45deg);
 }
 
