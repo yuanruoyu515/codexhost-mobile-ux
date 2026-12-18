@@ -576,17 +576,25 @@ export function activate(api) {
     }
   }, { capture: true, signal });
   // The system back gesture (CodexHost keeps a history sentinel for it) closes
-  // the top overlay. On level two of Settings it should only go back to the
-  // section list, like a navigation stack. Capture listeners on the target run
-  // first, so the host never sees this one; the sentinel is put back as the
-  // host would.
+  // the top overlay. Inside a navigation stack it should go back one level
+  // instead: from a Settings section to the list, and from a stacked session
+  // sheet to the one below it. Capture listeners on the
+  // target run first, so the host never sees this one; the sentinel is put
+  // back as the host would.
   const BACK_KEY = "__codexhostMobileBack";
+  function stackBack() {
+    if (!marks.has(MARK.on)) return null;
+    if (settings?.isConnected && settings.hasAttribute("data-cx-ext-mobile-ux-level2")) return backSlot?.container.querySelector("button");
+    const views = doc.querySelectorAll("[data-phone-drawer][data-open] [data-phone-sidebar-view]");
+    return views.length > 1 ? views[views.length - 1].querySelector('[class*="_header"] > button') : null;
+  }
   win.addEventListener("popstate", (e) => {
-    if (!marks.has(MARK.on) || !settings?.isConnected || !settings.hasAttribute("data-cx-ext-mobile-ux-level2")) return;
     if (e.state?.[BACK_KEY] !== "base") return;
+    const back = stackBack();
+    if (!back) return;
     e.stopImmediatePropagation();
     win.history.pushState({ ...e.state, [BACK_KEY]: "sentinel" }, "");
-    backSlot?.container.querySelector("button")?.click();
+    back.click();
   }, { capture: true, signal });
 
   const seenMenus = new WeakSet();

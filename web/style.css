@@ -1322,13 +1322,15 @@
   box-shadow: 8px 0 30px rgb(0 0 0 / 0.5);
 }
 
-/* Bigger, thumb-friendly sidebar: 17px labels, 52pt rows, 22pt icons. */
+/* Thumb-friendly sidebar: 17px labels, 44pt rows (the iOS list height; taller
+   rows left too little room for the conversation list on smaller phones),
+   22pt icons. */
 :root[data-cx-ext-mobile-ux-on] [data-phone-drawer] [data-cx-region="sidebar"] {
   font-size: 17px;
 }
 
 :root[data-cx-ext-mobile-ux-on] [data-phone-drawer] [data-cx-region="sidebar"] :is(nav a, nav button, [class*="_newSessionRow"] button, [class*="_footArea"] button) {
-  min-height: 52px;
+  min-height: 44px;
   font-size: 17px;
   gap: 14px;
 }
@@ -1926,4 +1928,28 @@
   button[class*="_toBottom"]
 ) {
   corner-shape: round;
+}
+
+/* ---------- session sheet pages that close ----------
+   The host's form pages opened from the session actions (Move to project,
+   Rename, …) replace the actions, and their leading button closes the whole
+   sheet. Draw it as the close mark it is, not a back chevron that promises
+   a previous page. */
+:root[data-cx-ext-mobile-ux-on] [data-phone-drawer] [data-phone-sidebar-view]:not(:has([class*="_phoneDetails"])) [class*="_header"] > button[class*="_back"] svg {
+  display: none;
+}
+
+:root[data-cx-ext-mobile-ux-on] [data-phone-drawer] [data-phone-sidebar-view]:not(:has([class*="_phoneDetails"])) [class*="_header"] > button[class*="_back"]::before,
+:root[data-cx-ext-mobile-ux-on] [data-phone-drawer] [data-phone-sidebar-view]:not(:has([class*="_phoneDetails"])) [class*="_header"] > button[class*="_back"]::after {
+  content: "";
+  grid-area: 1 / 1;
+  width: 14px;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+
+:root[data-cx-ext-mobile-ux-on] [data-phone-drawer] [data-phone-sidebar-view]:not(:has([class*="_phoneDetails"])) [class*="_header"] > button[class*="_back"]::after {
+  transform: rotate(-45deg);
 }
