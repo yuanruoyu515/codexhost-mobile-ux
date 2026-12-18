@@ -93,6 +93,189 @@ function markMenuOrigin(api, doc, menu, pressed) {
   else if (x > 0.66) api.dom.mark(menu, "end");
 }
 
+// Pull a sheet down to dismiss it, like a UIKit sheet: the grabber, the
+// header, or a list already scrolled to its top follows the finger 1:1; on
+// release the sheet projects the flick's momentum and either springs back or
+// slides off and closes through the host's own Escape handling. Motion runs
+// through Web Animations, so native elements' `style` is never written.
+// The non-passive touchmove listener sits only on the sheets themselves, so
+// every other scroller keeps scrolling on the compositor.
+const SPRING_BACK = { response: 0.3, damping: 0.8 };
+const SPRING_AWAY = { response: 0.28, damping: 1 };
+const project = (v) => (v * 0.998) / (1 - 0.998); // v in px/ms → px (Apple's decay)
+const GRAB_BAND = 56;
+const rubberband = (x, d, c = 0.55) => (x * d * c) / (d + c * Math.abs(x));
+
+function sheetDrag(doc, win, signal, isPhone) {
+  const reduce = win.matchMedia("(prefers-reduced-motion: reduce)");
+  const armed = new WeakSet();
+  const holds = new WeakMap(); // element → Animation holding its offset
+  let g = null; // the touch being tracked
+  let settling = null; // the sheet whose spring is still running
+
+  const paint = (el, keyframe, pseudoElement) => {
+    let a = holds.get(el);
+    if (!a || a.playState === "idle") {
+      a = el.animate(keyframe, { duration: 0, fill: "forwards", pseudoElement });
+      holds.set(el, a);
+    } else a.effect.setKeyframes(keyframe);
+  };
+  const release = (el) => { holds.get(el)?.cancel(); holds.delete(el); };
+
+  function sheetAt(target) {
+    if (!isPhone()) return null;
+    const settings = target.closest?.('[data-shortcut-modal="settings"]');
+    if (settings) return { el: settings, scrim: settings.parentElement?.querySelector(':scope > [aria-hidden="true"]') };
+    const row = target.closest?.("body > [data-cx-ext-mobile-ux-row-menu]");
+    if (row) return { el: row, scrim: doc.body, pseudo: "::after" };
+    const view = target.closest?.("[data-phone-drawer] [data-phone-sidebar-view]");
+    // Only a single-level sheet; a pushed level goes back with its own button.
+    const sibling = (el) => el?.hasAttribute?.("data-phone-sidebar-view");
+    if (view && !sibling(view.previousElementSibling) && !sibling(view.nextElementSibling)) return { el: view };
+    return null;
+  }
+
+  // The list under the finger, if it can still scroll up.
+  function scrollerAbove(target, sheet) {
+    for (let el = target; el && el !== sheet; el = el.parentElement) {
+      if (el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(win.getComputedStyle(el).overflowY)) return el;
+    }
+    return null;
+  }
+
+  function offsetOf(el) {
+    const m = win.getComputedStyle(el).transform;
+    return m && m !== "none" ? new DOMMatrixReadOnly(m).m42 : 0;
+  }
+
+  function setOffset(s, y) {
+    s.y = y;
+    paint(s.el, { transform: `translate3d(0, ${y}px, 0)` });
+    if (s.scrim) paint(s.scrim, { opacity: String(Math.max(0, 1 - y / s.h)) }, s.pseudo);
+  }
+
+  function finish(s, dismiss) {
+    if (settling === s) settling = null;
+    if (!dismiss) {
+      release(s.el);
+      if (s.scrim) release(s.scrim);
+      return;
+    }
+    // Close through the host so focus, history and state stay its own.
+    const focus = doc.activeElement && doc.activeElement !== doc.body ? doc.activeElement : s.el;
+    focus.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true, cancelable: true }));
+    // The scrim may outlive the sheet (the row menu's is body::after), so its
+    // hold always goes. If something kept the sheet open, bring it back.
+    win.setTimeout(() => {
+      if (s.scrim) release(s.scrim);
+      if (s.el.isConnected) spring(s, 0, 0, false);
+      else release(s.el);
+    }, 400);
+  }
+
+  // Damped spring from the current offset and the finger's velocity (px/ms).
+  function spring(s, to, v, dismiss) {
+    const { response, damping } = dismiss ? SPRING_AWAY : SPRING_BACK;
+    if (reduce.matches) { setOffset(s, to); finish(s, dismiss); return; }
+    const k = (2 * Math.PI / response) ** 2;
+    const c = (4 * Math.PI * damping) / response;
+    let x = s.y - to;
+    let vel = v * 1000; // px/s
+    let last = win.performance.now();
+    settling = s;
+    s.raf = win.requestAnimationFrame(function step(now) {
+      if (settling !== s || signal.aborted) return;
+      let dt = Math.min(0.064, (now - last) / 1000);
+      last = now;
+      while (dt > 0) {
+        const h = Math.min(dt, 1 / 240);
+        vel += (-k * x - c * vel) * h;
+        x += vel * h;
+        dt -= h;
+      }
+      // Leaving: done once it is out of sight, no need to settle exactly.
+      const gone = dismiss && s.y >= s.h;
+      if (gone || (Math.abs(x) < 0.5 && Math.abs(vel) < 20)) {
+        setOffset(s, dismiss ? Math.max(s.y, s.h) : to);
+        finish(s, dismiss);
+        return;
+      }
+      setOffset(s, to + x);
+      s.raf = win.requestAnimationFrame(step);
+    });
+  }
+
+  function onStart(e) {
+    g = null;
+    if (e.touches.length !== 1) return;
+    const sheet = sheetAt(e.target);
+    if (!sheet) return;
+    const t = e.touches[0];
+    const rect = sheet.el.getBoundingClientRect();
+    const caught = settling && settling.el === sheet.el ? settling : null;
+    if (caught) {
+      // Grabbed mid-flight: carry on from where it is on screen.
+      win.cancelAnimationFrame(caught.raf);
+      settling = null;
+    }
+    g = {
+      ...sheet,
+      id: t.identifier,
+      x0: t.clientX,
+      y0: t.clientY,
+      base: caught ? caught.y : 0,
+      y: caught ? caught.y : 0,
+      h: rect.height || win.innerHeight,
+      // The top band (grabber and title) always drags, even over a scrolled list.
+      scroller: t.clientY - rect.top < GRAB_BAND ? null : scrollerAbove(e.target, sheet.el),
+      dragging: Boolean(caught),
+      samples: [],
+    };
+  }
+
+  function onMove(e) {
+    if (!g) return;
+    const t = [...e.changedTouches].find((x) => x.identifier === g.id);
+    if (!t) return;
+    const dx = t.clientX - g.x0;
+    const dy = t.clientY - g.y0;
+    if (!g.dragging) {
+      // Decide on the first movement, while iOS still lets the move be cancelled.
+      if (Math.abs(dx) > Math.abs(dy) || dy <= 0 || (g.scroller && g.scroller.scrollTop > 0)) { g = null; return; }
+      g.dragging = true;
+      g.y0 = t.clientY;
+    }
+    if (e.cancelable) e.preventDefault();
+    e.stopPropagation(); // keep the drawer's own swipe out of it
+    const raw = g.base + (t.clientY - g.y0);
+    setOffset(g, raw >= 0 ? raw : -rubberband(-raw, g.h));
+    const now = e.timeStamp || win.performance.now();
+    g.samples.push([now, t.clientY]);
+    while (g.samples.length > 2 && now - g.samples[0][0] > 100) g.samples.shift();
+  }
+
+  function onEnd(e) {
+    const s = g;
+    g = null;
+    if (!s?.dragging) return;
+    if ([...e.changedTouches].every((x) => x.identifier !== s.id) && e.type !== "touchcancel") { g = s; return; }
+    const [a, b] = [s.samples[0], s.samples.at(-1)];
+    const v = a && b && b[0] > a[0] ? (b[1] - a[1]) / (b[0] - a[0]) : 0;
+    const dismiss = e.type !== "touchcancel" && s.y + project(v) > s.h * 0.5 && s.y > 8;
+    spring(s, dismiss ? s.h : 0, v, dismiss);
+  }
+
+  // Called whenever a sheet host may have appeared.
+  return function arm(el) {
+    if (!el || armed.has(el)) return;
+    armed.add(el);
+    el.addEventListener("touchstart", onStart, { passive: true, signal });
+    el.addEventListener("touchmove", onMove, { passive: false, signal });
+    el.addEventListener("touchend", onEnd, { passive: true, signal });
+    el.addEventListener("touchcancel", onEnd, { passive: true, signal });
+  };
+}
+
 export function activate(api) {
   const doc = document;
   const win = doc.defaultView;
@@ -118,6 +301,8 @@ export function activate(api) {
     if (on) { api.dom.mark(root, name); marks.add(name); }
     else { api.dom.unmark(root, name); marks.delete(name); }
   };
+
+  const armSheet = sheetDrag(doc, win, signal, () => marks.has(MARK.on));
 
   // Variables live in an owned <style> so nothing native is restyled inline.
   const slot = api.dom.mount(doc.body);
@@ -177,6 +362,7 @@ export function activate(api) {
       syncSettings();
     }
     syncReturnFooter(phone ? f : null);
+    if (phone) armSheet(f.querySelector("[data-phone-drawer]"));
     setMark(MARK.ios, phone && ios);
     if (!phone) {
       setMark(MARK.kb, false);
@@ -353,6 +539,7 @@ export function activate(api) {
     selectedSection = null;
     settings = dlg;
     if (!dlg) return;
+    armSheet(dlg);
     backSlot = api.dom.mount(dlg, "prepend");
     if (backSlot) {
       backSlot.container.className = "igm-settings-back";
@@ -396,7 +583,9 @@ export function activate(api) {
   function syncMenus() {
     const phone = marks.has(MARK.on);
     rowMenus.sync(phone);
-    setMark(MARK.rowMenu, phone && Boolean(doc.querySelector("body > [data-cx-ext-mobile-ux-row-menu]")));
+    const rowMenu = phone && doc.querySelector("body > [data-cx-ext-mobile-ux-row-menu]");
+    setMark(MARK.rowMenu, Boolean(rowMenu));
+    if (rowMenu) armSheet(rowMenu);
     if (!phone) return;
     for (const menu of doc.querySelectorAll("body > [data-menu-material], body > * > [data-menu-material]")) {
       if (seenMenus.has(menu) || menu.hasAttribute("data-cx-ext-mobile-ux-row-menu")) continue;
