@@ -1910,3 +1910,26 @@
 :root[data-cx-ext-mobile-ux-on] [data-phone-drawer] [data-phone-sidebar-view]:not(:has([class*="_phoneDetails"])) [class*="_header"] > button[class*="_back"]::after {
   transform: rotate(-45deg);
 }
+
+/* ---------- right pane ----------
+   On a phone the right pane fills the screen; its header controls (split,
+   exit full screen, collapse) and tab buttons were 18-28pt targets. */
+:root[data-cx-ext-mobile-ux-on] [data-rightbar-col] [data-dockkit-strip] {
+  min-height: 44px;
+}
+
+:root[data-cx-ext-mobile-ux-on] [data-rightbar-col] [data-dockkit-strip-chrome] button {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  corner-shape: round;
+}
+
+/* Small glyph buttons in the strip keep their place; padding with an equal
+   negative margin widens what the finger can hit without moving anything. */
+:root[data-cx-ext-mobile-ux-on] [data-rightbar-col] [data-dockkit-strip] :is([class*="_tabClose"], [class*="_addTab"], [class*="_iconButton"]):not([data-dockkit-strip-chrome] *) {
+  box-sizing: content-box;
+  padding: 7px;
+  margin: -7px;
+  background-clip: content-box;
+}
