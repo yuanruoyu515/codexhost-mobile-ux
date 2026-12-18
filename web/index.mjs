@@ -776,8 +776,29 @@ export function activate(api) {
   vv?.addEventListener("scroll", schedule, opts);
   coarse.addEventListener("change", schedule, opts);
   // Keyboard geometry can land a beat after focus changes (WebKit 265578).
-  doc.addEventListener("focusin", () => { schedule(); later(schedule, 350); }, opts);
-  doc.addEventListener("focusout", () => { schedule(); later(schedule, 350); }, opts);
+  // While the keyboard slides, iOS pans the visual viewport and then snaps
+  // it back, often without a visualViewport scroll event; a page pinned to
+  // the old offset shows a blank band until the next event. Follow the
+  // viewport every frame for the length of the slide instead.
+  let follow = 0;
+  let followUntil = 0;
+  let seen = "";
+  const followFrame = () => {
+    follow = 0;
+    if (signal.aborted) return;
+    const now = vv ? `${vv.offsetTop}|${vv.height}|${vv.scale}` : "";
+    if (now !== seen) { seen = now; if (pending) { win.cancelAnimationFrame(pending); pending = 0; } update(); }
+    if (win.performance.now() < followUntil) follow = win.requestAnimationFrame(followFrame);
+  };
+  const followKeyboard = () => {
+    schedule();
+    later(schedule, 350);
+    if (!vv || !marks.has(MARK.vv)) return;
+    followUntil = win.performance.now() + 900;
+    if (!follow) follow = win.requestAnimationFrame(followFrame);
+  };
+  doc.addEventListener("focusin", followKeyboard, opts);
+  doc.addEventListener("focusout", followKeyboard, opts);
 
   // Codex Tabs on a touch screen: its pointer handling selects a tab on press
   // and turns any 5px move into a drag-to-reorder, so swiping the tab row
